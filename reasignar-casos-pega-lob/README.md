@@ -2,12 +2,12 @@
 
 Reasigna casos de Pega a la work queue que corresponde a su LOB, a partir de un XLSX. Por cada fila:
 
-1. Hace click en el JPV (columna C, **ID**) en la basket. La basket es un popup.
+1. Hace click en el JPV (columna B) en la basket. La basket es un popup.
 2. El caso se abre en la ventana principal de Pega. Pestaña **Work**: si el case owner no es `FX1213`, la fila se saltea.
 3. **Actions** > **Reassign**. Si **Reassign** no aparece en el menú, elige **MessageAttached** y después **Reassign** (flujo directo, igual que en la automatización A). Si tampoco hay MessageAttached, elige **Perform research** (la opción tiene el nombre del empleado después) y después **Reassign**.
 4. Elige la work queue en el dropdown **Work Queue**:
-   - Columna A (**Comments**) `Corp&FI` → `WDPCTSTWRKFX12`. `Retail` → `WDPCTSRWRKFX13`.
-   - Caso especial (**en pausa**, `CASO_ESPECIAL_ACTIVO = False`): si A es `To check` **y** B es `FX Retail Inv` a la vez → `WDPCTSRWRKFX13` (TSFX13). Mientras esté en pausa, esas filas se omiten. Para reactivarlo, poné `CASO_ESPECIAL_ACTIVO = True`.
+   - Columna A (**Comments**) `Corp&FI` → `WDPCTSTWRKFX12`. `FX Retail` → `WDPCTSRWRKFX13`.
+   - `Unknown` (o cualquier otro valor de A) no tiene work queue: la fila se omite.
 5. **Submit** y **Close**. En modo simulación, **Close** y **Discard** (no se guarda nada).
 
 Todo está en un solo archivo: `ui_automation.py`.
@@ -45,10 +45,8 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 `config_local.py` está en `.gitignore`, así que no se sube.
 
 **Excel y mapeo**
-- `COL_LOB` y `COL_JPV`: letras de las columnas. Por defecto `A` y `C`.
-- `COL_B`: columna B, que se usa solo en el caso especial. Por defecto `B`.
-- `MAPA_LOB`: LOB (columna A) → value de la work queue en el dropdown.
-- `CASO_ESPECIAL`: condición de A y B a la vez, y work queue destino. Las comparaciones no distinguen mayúsculas ni espacios de más.
+- `COL_LOB` y `COL_JPV`: letras de las columnas. Por defecto `A` y `B`.
+- `MAPA_LOB`: LOB (columna A) → value de la work queue en el dropdown. Las comparaciones no distinguen mayúsculas ni espacios de más.
 - `XLSX_HAS_HEADER`: `True` si la primera fila es encabezado.
 
 **Selectores (sección `CONFIGURACIÓN` de `ui_automation.py`)**
@@ -65,11 +63,11 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 
 ## 4. Preparar el XLSX
 
-| Comments (A) | B | ID (C) | … |
-|---|---|---|---|
-| Corp&FI | … | JPV2026118-000000 | … |
-| Retail | … | JPV2026118-000001 | … |
-| To check | FX Retail Inv | JPV2026118-000002 | … |
+| Comments (A) | JPV (B) | … |
+|---|---|---|
+| Corp&FI | JPV2026118-000000 | … |
+| FX Retail | JPV2026118-000001 | … |
+| Unknown | JPV2026118-000002 | … |
 
 Las demás columnas se ignoran. El archivo tiene que ser `.xlsx`. No subas archivos con datos al repo.
 

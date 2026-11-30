@@ -143,7 +143,7 @@ Esta automatización reasigna cada caso de la basket de Pega a la work queue que
 
 - Probá primero con un Excel de una sola fila, con un caso que puedas revertir a mano en Pega.
 - El Excel tiene datos de casos y JPV. No lo compartas en chats o correos fuera del equipo.
-- El Excel tiene que ser `.xlsx` y tener la LOB en la columna A (`Corp&FI`, `Retail` o `To check`), la columna B (solo para el caso especial, `FX Retail Inv`) y el JPV en la columna C (ID). Las demás columnas se ignoran.
+- El Excel tiene que ser `.xlsx` y tener la LOB en la columna A (`Corp&FI`, `FX Retail` o `Unknown`) y el JPV en la columna B. Las demás columnas se ignoran. `Unknown` no tiene work queue: esas filas quedan `OMITIDA`.
 
 ## Primera vez (instalación)
 
