@@ -17,7 +17,7 @@ Automatizar tareas repetitivas del flujo diario del equipo, con UI web (Playwrig
 | Carpeta | Qué hace | Estado |
 |---|---|---|
 | `asignar-casos-empleados` | Asigna casos a empleados en Pega desde un XLSX, fila por fila. | Código completo, con selectores ajustados con codegen y DevTools. Hay un problema abierto con el botón Actions (ver sección 9). |
-| `reasignar-casos-pega-lob` | Reasigna casos de Pega a la work queue de cada LOB, desde un XLSX. | Borrador, en uso. `DRY_RUN = False` desde 2026-11-18 (reasigna de verdad). Formato nuevo del XLSX desde 2026-11-30 (LOB en A, JPV en B). Varios valores `PLACEHOLDER` sin confirmar. |
+| `reasignar-casos-pega-lob` | Reasigna casos de Pega a la work queue de cada LOB, desde un XLSX. | Borrador, en uso. `DRY_RUN = False` desde 2026-11-18 (reasigna de verdad). Caso especial "To check" en pausa desde 2026-11-18. Varios valores `PLACEHOLDER` sin confirmar. |
 | `mails-sin-responder` | Reporte diario de mails de casillas compartidas de Outlook que nadie del equipo respondió. | En uso. Falta completar `$Equipo`. Solo lectura. |
 
 ## 3. asignar-casos-empleados
@@ -82,16 +82,15 @@ Se corre desde la carpeta `asignar-casos-empleados` con el XLSX del día, por ej
 Reasigna cada caso a la work queue que corresponde a su LOB.
 
 ### Archivo de entrada (XLSX)
-- Columna A (**Comments**): LOB. Valores: `Corp&FI`, `FX Retail` o `Unknown`.
-- Columna B: JPV, que es el ID del caso (desde 2026-11-30; antes era la columna C).
-- Archivo: `FX1213 Output.xlsx`, en la carpeta de red. Desde 2026-11-30 la ruta cambió: `XLSX_RUTA` de `config_local.py` tiene que apuntar al archivo nuevo.
+- Columna A (**Comments**): LOB.
+- Columna B: se usa solo en el caso especial.
+- Columna C (**ID**): JPV, que es el ID del caso.
 
 ### Reglas de negocio
 - `Corp&FI` → work queue `WDPCTSTWRKFX12`.
-- `FX Retail` → work queue `WDPCTSRWRKFX13` (desde 2026-11-30; antes era `Retail`).
-- `Unknown` no tiene work queue: la fila queda `OMITIDA`. Decidido el 2026-11-30.
+- `Retail` → work queue `WDPCTSRWRKFX13`.
 - Work queue FX13 (2026-11-18): el value correcto es `WDPCTSRWRKFX13` (con `SR`, no `ST`). Lo confirmó Alan en la app. FX12 sigue siendo `WDPCTSTWRKFX12`.
-- **Caso especial: eliminado el 2026-11-30.** Dependía de que la columna B tuviera `FX Retail Inv`, y desde ese día B es el JPV. Se sacó el código (`CASO_ESPECIAL`, `CASO_ESPECIAL_ACTIVO`, `COL_B`).
+- **Caso especial (en pausa desde 2026-11-18):** si A es `To check` **y** B es `FX Retail Inv` a la vez, iría a `WDPCTSRWRKFX13`. Mientras esté en pausa (`CASO_ESPECIAL_ACTIVO = False`), esas filas se omiten. Si solo se cumple una de las dos, la fila se omite.
 - El caso solo se reasigna si su case owner es exactamente `FX1213`. Hoy la validación busca ese valor como palabra completa dentro del panel Work; falta pasarla a igualdad exacta con el locator del campo **Case owner**.
 
 ### Flujo
@@ -109,6 +108,7 @@ Estados: `SIMULADO` (DRY_RUN), `OK`, `ERROR`, `OMITIDA` (owner distinto de `FX12
 - `DRY_RUN = False` desde 2026-11-18: el script hace Submit y Close de verdad. Antes estaba en `True` (Close y Discard). Se cambió a pedido del usuario, con los selectores PLACEHOLDER todavía sin validar.
 - `ZOOM_BASKET = 0.5` (2026-11-18): la basket se achica al 50% por CSS al cargarla, para que entren más filas y el scroll sea más corto. Alan confirmó que el zoom manual funciona. Si se hace Ctrl + - a mano en el mismo sitio, el efecto se suma: poner `None`.
 - `JPV_LINK_NTH = 2`: índice del link del JPV en la basket, según codegen. Confirmado el 2026-11-18.
+- `CASO_ESPECIAL_ACTIVO = False`: pausa del caso "To check". Decidido el 2026-11-18 para testear.
 - Ventana maximizada (2026-11-18): con el navegador en tamaño chico no aparece el dropdown **View Queue for**. Por eso el script abre el navegador maximizado (`MAXIMIZAR_VENTANA = True`).
 - Grilla de la basket (2026-11-18): tiene muchos JPV y hay que bajar para verlos. El scroll se hace por JavaScript sobre los contenedores con scroll, no con la rueda del mouse (la rueda no llegaba a la grilla). Desde 2026-11-18 recorre la grilla desde arriba en pasos chicos y revisa después de cada paso hasta el final; se probó sobre una grilla de prueba local. El click va sobre el link visible del JPV (no sobre el elemento número 2, que puede no ser el visible). El script busca bajando y, si no aparece, desde el inicio. La basket se maximiza por CDP (`Browser.setWindowBounds`). Pendiente de verificar contra Pega.
 - Instrucciones (2026-11-19): `INSTRUCCIONES.MD` cubre las dos automatizaciones, cada una en su sección. La B (reasignar-casos-pega-lob) tiene instrucciones de uso diario, separadas de la A.
@@ -202,6 +202,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 ### reasignar-casos-pega-lob
 - Cambiar la validación del owner a igualdad exacta, con el locator del campo **Case owner** en la pestaña Work.
 - Confirmar los selectores `PLACEHOLDER` contra la app real.
+- Caso especial "To check" en pausa (`CASO_ESPECIAL_ACTIVO = False`). Antes de reactivarlo, confirmar que TSFX13 = `WDPCTSRWRKFX13` y si la validación de owner aplica también a ese caso.
 - Validar selectores y el campo Case owner en la VDI, con casos de prueba controlados (DRY_RUN ya está en `False`).
 
 ### mails-sin-responder
