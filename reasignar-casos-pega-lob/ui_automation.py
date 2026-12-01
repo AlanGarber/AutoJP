@@ -6,7 +6,8 @@ Por cada fila:
   1. Hace click en el JPV (columna C, "ID") en la basket (popup). El caso se abre en la ventana principal.
   2. Pestaña Work: si el case owner no es FX1213, la fila se saltea sin tocar el caso.
   3. Actions > Reassign. Si Reassign no está en el menú, Actions > Perform research (con el nombre del empleado) > Reassign.
-  4. Elige la work queue en el dropdown "Work Queue" según la columna A (ver destino_para).
+  4. Elige la work queue en el dropdown "Work Queue" según la columna A y, en el caso especial, la columna B
+     (ver destino_para).
   5. Submit y Close. En DRY_RUN, en cambio, Close y Discard (no se guarda nada).
 
 Antes de la primera fila, vos hacés el login en la ventana principal, abrís la basket
@@ -55,12 +56,21 @@ except ImportError:
 XLSX_SHEET = None              # None = primera hoja; o el nombre de la hoja, por ejemplo "Hoja1"
 XLSX_HAS_HEADER = True         # True: la primera fila es encabezado y se saltea
 COL_LOB = "A"                  # columna "Comments": LOB
-COL_JPV = "B"                  # columna B: JPV (ID del caso)
+COL_B = "B"                    # columna B: se usa solo en el caso especial
+COL_JPV = "C"                  # columna "ID": JPV (ID del caso)
 MAPA_LOB = {                   # LOB (columna A) -> value de la work queue en el dropdown
     "Corp&FI": "WDPCTSTWRKFX12",
-    "FX Retail": "WDPCTSRWRKFX13",
+    "Retail": "WDPCTSRWRKFX13",
 }
-# "Unknown" (y cualquier otro valor de A que no esté en MAPA_LOB) queda OMITIDA: no tiene work queue.
+# Caso especial: se cumplen las dos condiciones a la vez (A y B) -> work queue destino.
+# EN PAUSA: con False, las filas "To check" se omiten. Cambiar a True para reactivarlo.
+CASO_ESPECIAL_ACTIVO = False
+CASO_ESPECIAL = {
+    "lob": "To check",
+    "col_b": "FX Retail Inv",
+    "destino": "WDPCTSRWRKFX13",  # TSFX13
+}
+
 # --- Basket (popup) ---
 JPV_LINK_NTH = 2               # índice del link del JPV en la basket, según codegen
 POST_OPEN_CASE_PAUSE_MS = 2000 # espera a que el caso cargue en la ventana principal
@@ -451,8 +461,17 @@ def normalizar(texto: str) -> str:
     return " ".join(texto.split()).casefold()
 
 
-def destino_para(lob: str):
-    """Work queue destino de la fila según la columna A, o None si no corresponde."""
+def destino_para(lob: str, col_b: str):
+    """Work queue destino de la fila, o None si no corresponde.
+
+    El caso especial exige A y B a la vez. Si no se cumple, rige el mapeo de la columna A.
+    """
+    if (
+        CASO_ESPECIAL_ACTIVO
+        and normalizar(lob) == normalizar(CASO_ESPECIAL["lob"])
+        and normalizar(col_b) == normalizar(CASO_ESPECIAL["col_b"])
+    ):
+        return CASO_ESPECIAL["destino"]
     for lob_mapeada, destino in MAPA_LOB.items():
         if normalizar(lob) == normalizar(lob_mapeada):
             return destino
@@ -460,19 +479,21 @@ def destino_para(lob: str):
 
 
 def read_rows(path: Path):
-    """Devuelve [(nro_fila, lob, jpv)] para cada fila del XLSX que tenga algún dato."""
+    """Devuelve [(nro_fila, lob, col_b, jpv)] para cada fila del XLSX que tenga algún dato."""
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         ws = wb[XLSX_SHEET] if XLSX_SHEET else wb.active
         idx_lob = column_index_from_string(COL_LOB) - 1
+        idx_b = column_index_from_string(COL_B) - 1
         idx_jpv = column_index_from_string(COL_JPV) - 1
         first_row = 2 if XLSX_HAS_HEADER else 1
         rows = []
         for nro, row in enumerate(ws.iter_rows(min_row=first_row, values_only=True), start=first_row):
             lob = to_text(row[idx_lob]) if idx_lob < len(row) else ""
+            col_b = to_text(row[idx_b]) if idx_b < len(row) else ""
             jpv = to_text(row[idx_jpv]) if idx_jpv < len(row) else ""
-            if lob or jpv:
-                rows.append((nro, lob, jpv))
+            if lob or col_b or jpv:
+                rows.append((nro, lob, col_b, jpv))
         return rows
     finally:
         wb.close()
@@ -659,25 +680,26 @@ def main():
 
     rows = read_rows(ruta)
     log.info("Filas a procesar: %d (DRY_RUN=%s)", len(rows), DRY_RUN)
+    # Se valida antes de abrir el navegador: el caso especial necesita que A y B coincidan.
     resultados = []
 
     with sync_playwright() as p:
         browser, main_page, basket = abrir_sesion(p)
 
-        for idx, (nro, lob, jpv) in enumerate(rows):
+        for idx, (nro, lob, col_b, jpv) in enumerate(rows):
             if basket.is_closed():
                 log.error("La basket se cerró. Se marcan las filas restantes como NO PROCESADA.")
-                for nro_r, lob_r, jpv_r in rows[idx:]:
+                for nro_r, lob_r, col_b_r, jpv_r in rows[idx:]:
                     resultados.append((nro_r, lob_r, jpv_r, "", "NO PROCESADA", "La basket se cerró"))
                 break
 
-            destino = destino_para(lob)
+            destino = destino_para(lob, col_b)
             if not jpv:
                 resultados.append((nro, lob, jpv, "", "OMITIDA", "JPV vacío"))
                 imprimir(nro, lob, jpv, "OMITIDA", "JPV vacío")
                 continue
             if destino is None:
-                detalle = f"sin work queue para la LOB '{lob}'"
+                detalle = f"sin work queue: A='{lob}', B='{col_b}'"
                 resultados.append((nro, lob, jpv, "", "OMITIDA", detalle))
                 imprimir(nro, lob, jpv, "OMITIDA", detalle)
                 continue
