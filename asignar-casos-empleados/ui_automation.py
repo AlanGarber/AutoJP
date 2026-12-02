@@ -79,6 +79,8 @@ SUBMIT_BUTTON = "role=button[name='Submit'] >> visible=true"        # PegaGadget
 CLOSE_BUTTON = "role=button[name='Close'] >> visible=true"          # PegaGadget Close
 WORK_TAB = 'text="Work" >> visible=true'                            # pestaña Work del caso (texto exacto, como en codegen)
 WORK_PANEL = "role=tabpanel[name='Work'] >> visible=true"           # contenido de la pestaña Work: ahí figura el asignado
+FXPM_TAB = 'role=tab[name="FXPM Txn"] >> visible=true'             # pestaña FXPM Txn (confirmado con codegen 2026-12-02): ahí se buscan los textos requeridos por equipo
+FXPM_PANEL = 'role=tabpanel[name="FXPM Txn"] >> visible=true'      # contenido de la pestaña FXPM Txn (confirmado con codegen 2026-12-02)
 OWNERS_ALLOWED = ("FX12", "AutoCV")                 # el reassign solo se hace si el campo Work dice alguno de estos
 OWNER_NO_REASIGNAR = "AutoCV Automation"           # si el campo Work dice esto, la fila se saltea aunque diga AutoCV
 BOT_ID = "B089707"                                 # si el asignado actual contiene este ID, la fila se saltea
@@ -103,10 +105,26 @@ TEAMS_ALLOWED = {"AUTOCV", "FX ChaseTr", "iFX", "FX Retail Inv"}  # solo se proc
 # Owners exigidos por equipo. Si el equipo no está acá, se usa OWNERS_ALLOWED.
 # FX Retail Inv (2026-11-25): el campo Work tiene que decir FX13.
 OWNERS_POR_EQUIPO = {"FX Retail Inv": ("FX13",)}
+# Copias por equipo (2026-12-02): se buscan en la pestaña FXPM Txn, en mayúsculas y como palabra completa.
+# Si la pestaña está vacía, se asigna. Si aparece una copia del otro equipo, o un texto sin ninguna copia de la lista,
+# no se asigna y queda en el reporte de copias al final del run.
+COPIAS_RETAIL = ("CIG", "CAW")
+COPIAS_TR = ("SWW", "ATS", "PAW", "FDW", "WLT", "PDC", "GAX", "IFX")
+COPIAS_TODAS = COPIAS_RETAIL + COPIAS_TR
+# AUTOCV e iFX siguen al grupo Tr (2026-12-02): sus copias son las de FX ChaseTr.
+COPIAS_POR_EQUIPO = {
+    "FX Retail Inv": COPIAS_RETAIL,
+    "FX ChaseTr": COPIAS_TR,
+    "AUTOCV": COPIAS_TR,
+    "iFX": COPIAS_TR,
+}
 COL_CASE_TYPE = "D"        # columna con el tipo de caso
 # Archivo failed: si el nombre del archivo contiene esta palabra, el script lo lee como failed.
 # Columnas: A = Investigator (assignee), B = JPV, E = Sub LOB. No tiene equipo ni tipo de caso.
 FAILED_FILE_MARK = "failed"
+# Archivo con todos los tipos de caso (2026-12-02): en este archivo se asignan todos los casos (OFAC, Miscellaneous y cualquier combinación)
+# de AUTOCV, FX ChaseTr e iFX. Es la excepción a la regla de solo AUTOCV. Se compara el nombre exacto, sin distinguir mayúsculas.
+ARCHIVO_TODOS_LOS_TIPOS = "distribution.xlsx"
 COL_SUB_LOB = "E"          # solo en failed: columna con el Sub LOB
 FAILED_SUB_LOBS = ("12", "13")  # solo en failed: se procesan las filas cuyo Sub LOB dice alguno de estos (palabra completa). Antes solo "12"
 # Owners exigidos en failed por Sub LOB (2026-11-25): el Sub LOB 13 tiene que tener FX13 en el campo Work. El resto usa OWNERS_ALLOWED.
@@ -140,6 +158,7 @@ RECOVER_TIMEOUT_MS = 15000  # cuánto esperar la search bar al recuperarse de un
 RED = "\033[91m"
 GREEN = "\033[92m"
 YELLOW = "\033[93m"
+MAGENTA = "\033[95m"
 RESET = "\033[0m"
 if sys.platform == "win32":
     os.system("")  # activa los colores ANSI en la terminal de Windows
@@ -160,48 +179,97 @@ def to_text(value) -> str:
     return str(value).strip()
 
 
+PRIOR_CASES_SHEET = "Prior Cases"  # hoja extra (2026-12-02): solo filas con el assignee en el listado; sin filtro de equipo
+PRIOR_CASES_MARK = "__prior__"     # marca interna en el campo equipo para las filas de Prior Cases
+LISTADO_ARCHIVO = Path(__file__).resolve().parent / "listado_nombres.txt"  # un nombre por línea, en la ortografía de la app
+
+
+def cargar_listado() -> set:
+    """Nombres del listado. Las líneas vacías y las que empiezan con # se ignoran. Sin distinguir nada más: comparación exacta."""
+    if not LISTADO_ARCHIVO.exists():
+        sys.exit(f"Falta el listado de nombres: {LISTADO_ARCHIVO.name} tiene que estar al lado del script.")
+    nombres = set()
+    for linea in LISTADO_ARCHIVO.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if linea and not linea.startswith("#"):
+            nombres.add(linea)
+    return nombres
+
+
 def read_rows(path: Path, failed: bool = False):
     """Devuelve [(nro_fila, assignee, jpv, equipo, tipo_caso)] para cada fila válida del XLSX.
 
     En failed, el cuarto campo es el Sub LOB (columna E) y el tipo de caso queda vacío.
+    Las filas de Prior Cases (solo en el archivo normal) van primero y tienen el equipo marcado con PRIOR_CASES_MARK.
     """
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         hoja = next((h for h in XLSX_SHEETS if h in wb.sheetnames), None)
-        if hoja is None:
-            sys.exit(f"El XLSX no tiene ninguna de las hojas {', '.join(repr(h) for h in XLSX_SHEETS)}. "
-                     f"Hojas encontradas: {', '.join(wb.sheetnames)}")
-        log.info("Usando la hoja '%s'", hoja)
-        ws = wb[hoja]
-        idx_assignee = column_index_from_string(COL_ASSIGNEE) - 1
-        idx_jpv = column_index_from_string(COL_JPV) - 1
-        if failed:
-            idx_team = column_index_from_string(COL_SUB_LOB) - 1
-            idx_case_type = None
-        else:
-            idx_team = column_index_from_string(COL_TEAM) - 1
-            idx_case_type = column_index_from_string(COL_CASE_TYPE) - 1
-        first_row = 2 if XLSX_HAS_HEADER else 1
-
+        con_prior = (not failed) and PRIOR_CASES_SHEET in wb.sheetnames
+        if hoja is None and not con_prior:
+            sys.exit(f"El XLSX no tiene ninguna de las hojas {', '.join(repr(h) for h in XLSX_SHEETS)} "
+                     f"ni {PRIOR_CASES_SHEET!r}. Hojas encontradas: {', '.join(wb.sheetnames)}")
         rows = []
-        for row_no, cells in enumerate(
-            ws.iter_rows(min_row=first_row, values_only=True), start=first_row
-        ):
-            assignee = to_text(cells[idx_assignee]) if idx_assignee < len(cells) else ""
-            assignee = NAME_ALIASES.get(assignee, assignee)
-            jpv = to_text(cells[idx_jpv]) if idx_jpv < len(cells) else ""
-            team = to_text(cells[idx_team]) if idx_team < len(cells) else ""
-            case_type = ""
-            if idx_case_type is not None and idx_case_type < len(cells):
-                case_type = to_text(cells[idx_case_type])
-            if not assignee or not jpv:
-                if assignee or jpv:  # fila incompleta: se avisa, no se procesa
-                    log.warning("Fila %d omitida (falta assignee o JPV)", row_no)
-                continue
-            rows.append((row_no, assignee, jpv, team, case_type))
+        if con_prior:
+            rows.extend(_leer_prior_cases(wb[PRIOR_CASES_SHEET], cargar_listado()))
+        if hoja is not None:
+            log.info("Usando la hoja '%s'", hoja)
+            rows.extend(_leer_distribucion(wb[hoja], failed))
         return rows
     finally:
         wb.close()
+
+
+def _leer_prior_cases(ws, listado: set) -> list:
+    """Filas de Prior Cases: A assignee (debe estar en el listado), B JPV, D tipo de caso. El resto se saltea."""
+    idx_assignee = column_index_from_string(COL_ASSIGNEE) - 1
+    idx_jpv = column_index_from_string(COL_JPV) - 1
+    idx_case_type = column_index_from_string(COL_CASE_TYPE) - 1
+    first_row = 2 if XLSX_HAS_HEADER else 1
+    rows = []
+    for row_no, cells in enumerate(ws.iter_rows(min_row=first_row, values_only=True), start=first_row):
+        assignee = to_text(cells[idx_assignee]) if idx_assignee < len(cells) else ""
+        assignee = NAME_ALIASES.get(assignee, assignee)
+        jpv = to_text(cells[idx_jpv]) if idx_jpv < len(cells) else ""
+        case_type = to_text(cells[idx_case_type]) if idx_case_type < len(cells) else ""
+        if not assignee or not jpv:
+            if assignee or jpv:
+                log.warning("Prior Cases fila %d omitida (falta assignee o JPV)", row_no)
+            continue
+        if assignee not in listado:
+            log.warning("Prior Cases fila %d: '%s' no está en el listado. Se saltea.", row_no, assignee)
+            continue
+        rows.append((f"PC{row_no}", assignee, jpv, PRIOR_CASES_MARK, case_type))
+    return rows
+
+
+def _leer_distribucion(ws, failed: bool) -> list:
+    """Filas de la hoja de distribución (archivo normal o failed)."""
+    idx_assignee = column_index_from_string(COL_ASSIGNEE) - 1
+    idx_jpv = column_index_from_string(COL_JPV) - 1
+    if failed:
+        idx_team = column_index_from_string(COL_SUB_LOB) - 1
+        idx_case_type = None
+    else:
+        idx_team = column_index_from_string(COL_TEAM) - 1
+        idx_case_type = column_index_from_string(COL_CASE_TYPE) - 1
+    first_row = 2 if XLSX_HAS_HEADER else 1
+
+    rows = []
+    for row_no, cells in enumerate(ws.iter_rows(min_row=first_row, values_only=True), start=first_row):
+        assignee = to_text(cells[idx_assignee]) if idx_assignee < len(cells) else ""
+        assignee = NAME_ALIASES.get(assignee, assignee)
+        jpv = to_text(cells[idx_jpv]) if idx_jpv < len(cells) else ""
+        team = to_text(cells[idx_team]) if idx_team < len(cells) else ""
+        case_type = ""
+        if idx_case_type is not None and idx_case_type < len(cells):
+            case_type = to_text(cells[idx_case_type])
+        if not assignee or not jpv:
+            if assignee or jpv:  # fila incompleta: se avisa, no se procesa
+                log.warning("Fila %d omitida (falta assignee o JPV)", row_no)
+            continue
+        rows.append((row_no, assignee, jpv, team, case_type))
+    return rows
 
 
 def login_sso(page: Page) -> None:
@@ -217,6 +285,10 @@ class StepError(Exception):
 
 class SkipRow(Exception):
     """La fila no se procesa a propósito (no es un error)."""
+
+
+class CopiaNoAsignada(SkipRow):
+    """La fila no se asigna por la copia que tiene en FXPM Txn. Va al reporte de copias."""
 
 
 def contiene_valor(texto: str, valor: str) -> bool:
@@ -334,7 +406,8 @@ class Cronometro:
 CRONO = Cronometro()
 
 
-def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED) -> None:
+def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED,
+                copias=None, copias_otro: tuple = (), solo_owner_y_copia: bool = False) -> None:
     CRONO.reiniciar()
     paso = CRONO.marcar("buscar JPV")
     try:
@@ -368,6 +441,24 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             raise SkipRow(f"no se reasigna. Campo work dice {OWNER_NO_REASIGNAR}")
         if not any(contiene_valor(owner, o) for o in owners):
             raise SkipRow(f"no se reasigna: el campo Work no dice {' ni '.join(owners)}")
+        if copias is not None or solo_owner_y_copia:
+            # Copias en FXPM Txn. Equipos con copia: vacía = se asigna; copia del otro equipo, o texto sin copia de la lista = no se asigna.
+            # Prior Cases (solo_owner_y_copia): solo se bloquea si la copia es de Retail (copias_otro = COPIAS_RETAIL).
+            paso = CRONO.marcar("pestaña FXPM Txn")
+            find_frame_with(page, FXPM_TAB).locator(FXPM_TAB).click()
+            page.wait_for_timeout(STEP_PAUSE_MS)
+            texto_fxpm = find_frame_with(page, FXPM_PANEL).locator(FXPM_PANEL).inner_text(timeout=PEGA_FRAME_TIMEOUT_MS)
+            if copias is not None:
+                if texto_fxpm.strip():
+                    otra = next((c for c in copias_otro if contiene_valor(texto_fxpm, c)), None)
+                    if otra:
+                        raise CopiaNoAsignada(f"copia del otro equipo en FXPM Txn: {otra}")
+                    if not any(contiene_valor(texto_fxpm, c) for c in copias):
+                        raise CopiaNoAsignada("FXPM Txn tiene texto sin ninguna copia reconocida")
+            else:
+                retail = next((c for c in copias_otro if contiene_valor(texto_fxpm, c)), None)
+                if retail:
+                    raise CopiaNoAsignada(f"copia de Retail en FXPM Txn: {retail}")
         if menu_option_visible(pega, REOPEN_BUTTON):
             raise SkipRow("tiene el botón Reopen: no se reasigna")
 
@@ -489,6 +580,15 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
     ok = [r for r in filas if r[3] == "OK"]
     errores = [r for r in filas if r[3] == "ERROR"]
     sin_procesar = [r for r in filas if r[3] == "NO PROCESADA"]
+    copias = [r for r in filas if r[3] == "COPIA"]
+    if copias and imprimir:
+        ancho_jpv = max(len("JPV"), *(len(r[2]) for r in copias)) + 2
+        ancho_asig = max(len("Asignado a"), *(len(r[1]) for r in copias)) + 2
+        print(f"\n{MAGENTA}CASOS NO ASIGNADOS POR COPIA{RESET}")
+        print(f"{MAGENTA}{'JPV':<{ancho_jpv}}{'Asignado a':<{ancho_asig}}Motivo{RESET}")
+        for r in copias:
+            print(f"{MAGENTA}{r[2]:<{ancho_jpv}}{r[1]:<{ancho_asig}}{r[4]}{RESET}")
+        print()
     if errores and imprimir:
         # El ancho sale del dato más largo, con 2 espacios de separación, para que el JPV no pegue con el assignee
         ancho_jpv = max(len("JPV"), *(len(r[2]) for r in errores)) + 2
@@ -497,11 +597,11 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
         for r in errores:
             print(f"{RED}{r[2]:<{ancho_jpv}}{r[1]:<{ancho_asig}}{r[4]}{RESET}")
         print()
-    log.info("Resultados: %d OK, %d con error, %d sin procesar. Detalle en %s",
-             len(ok), len(errores), len(sin_procesar), out.resolve())
+    log.info("Resultados: %d OK, %d con error, %d por copia, %d sin procesar. Detalle en %s",
+             len(ok), len(errores), len(copias), len(sin_procesar), out.resolve())
 
 
-def procesar_filas(rows: list, failed: bool, results: list) -> None:
+def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: bool = False) -> None:
     """Abre un navegador, hace el login y procesa las filas. Va agregando a results."""
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=["--start-maximized"])
@@ -526,26 +626,38 @@ def procesar_filas(rows: list, failed: bool, results: list) -> None:
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
-            else:
+            elif team != PRIOR_CASES_MARK:  # Prior Cases no tiene equipo: no se filtra por equipo ni tipo
                 if team not in TEAMS_ALLOWED:
                     motivo = f"equipo '{team}' fuera de TEAMS_ALLOWED"
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
-                if solo_autocv(team, case_type):
+                if not todos_los_tipos and solo_autocv(team, case_type):
                     motivo = f"tipo '{case_type}' solo se procesa para el equipo {TEAM_AUTOCV}"
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
+            prior = team == PRIOR_CASES_MARK
+            solo_owner_y_copia = False
             if failed:
                 owners = OWNERS_POR_SUB_LOB.get(team, OWNERS_ALLOWED)  # en failed, "team" es el Sub LOB
+                copias, copias_otro = None, ()  # en failed no se revisa la copia
+            elif prior:
+                owners = OWNERS_ALLOWED  # sin equipo: owner FX12 o AutoCV
+                copias, copias_otro = None, COPIAS_RETAIL  # solo se bloquea si la copia es de Retail
+                solo_owner_y_copia = True
             else:
                 owners = OWNERS_POR_EQUIPO.get(team, OWNERS_ALLOWED)
+                copias = COPIAS_POR_EQUIPO.get(team)  # None para los equipos sin copia (AUTOCV, iFX)
+                copias_otro = tuple(c for c in COPIAS_TODAS if c not in copias) if copias else ()
             try:
-                process_row(page, assignee, jpv, case_type, owners)
+                process_row(page, assignee, jpv, case_type, owners, copias, copias_otro, solo_owner_y_copia)
                 log.info(f"{GREEN}OK - JPV %s asignado a %s{RESET}", jpv, assignee)
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
                 results.append([row_no, assignee, jpv, "OK", ""])
+            except CopiaNoAsignada as copia:
+                log.warning(f"{MAGENTA}JPV %s: %s. Va al reporte de copias.{RESET}", jpv, copia)
+                results.append([row_no, assignee, jpv, "COPIA", str(copia)])
             except SkipRow as skip:
                 log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, skip)
                 results.append([row_no, assignee, jpv, "OMITIDA", str(skip)])
@@ -634,6 +746,9 @@ def main() -> None:
         sys.exit("--instancias tiene que ser 1 o más")
 
     failed = FAILED_FILE_MARK in xlsx_path.name.casefold()
+    todos_los_tipos = xlsx_path.name.casefold() == ARCHIVO_TODOS_LOS_TIPOS
+    if todos_los_tipos:
+        log.info("Distribution.xlsx: se asignan todos los tipos de caso para AUTOCV, FX ChaseTr e iFX")
     rows = read_rows(xlsx_path, failed)
     if failed:
         log.info("Archivo failed: solo se procesan las filas con Sub LOB %s", " o ".join(FAILED_SUB_LOBS))
@@ -647,7 +762,7 @@ def main() -> None:
         tramo = tramo_de_filas(rows, args.parte, args.instancias)
         results = []
         try:
-            procesar_filas(tramo, failed, results)
+            procesar_filas(tramo, failed, results, todos_los_tipos)
         finally:
             guardar_resultados(results, Path(f"resultados_parte{args.parte}.csv"), imprimir=False)
         return
@@ -655,7 +770,7 @@ def main() -> None:
     if args.instancias == 1:
         results = []
         try:
-            procesar_filas(rows, failed, results)
+            procesar_filas(rows, failed, results, todos_los_tipos)
         finally:
             guardar_resultados(results)
         return
