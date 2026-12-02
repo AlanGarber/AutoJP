@@ -2,12 +2,14 @@
 
 Reasigna casos de Pega a la work queue que corresponde a su LOB, a partir de un XLSX. Por cada fila:
 
-1. Hace click en el JPV (columna C, **ID**) en la basket. La basket es un popup.
+1. Hace click en el JPV en la basket (columna C en el formato anterior, B en el nuevo). La basket es un popup.
 2. El caso se abre en la ventana principal de Pega. Pestaña **Work**: si el case owner no es `FX1213`, la fila se saltea.
 3. **Actions** > **Reassign**. Si **Reassign** no aparece en el menú, elige **MessageAttached** y después **Reassign** (flujo directo, igual que en la automatización A). Si tampoco hay MessageAttached, elige **Perform research** (la opción tiene el nombre del empleado después) y después **Reassign**.
 4. Elige la work queue en el dropdown **Work Queue**:
-   - Columna A (**Comments**) `Corp&FI` → `WDPCTSTWRKFX12`. `Retail` → `WDPCTSRWRKFX13`.
-   - Caso especial (**en pausa**, `CASO_ESPECIAL_ACTIVO = False`): si A es `To check` **y** B es `FX Retail Inv` a la vez → `WDPCTSRWRKFX13` (TSFX13). Mientras esté en pausa, esas filas se omiten. Para reactivarlo, poné `CASO_ESPECIAL_ACTIVO = True`.
+   - Columna A (**Comments**) `Corp&FI` → `WDPCTSTWRKFX12`.
+   - Formato anterior: `Retail` → `WDPCTSRWRKFX13`. Formato nuevo: `FX Retail` → `WDPCTSRWRKFX13`.
+   - `Unknown` (o cualquier otro valor de A) no tiene work queue: la fila se omite.
+   - Caso especial (solo formato anterior, **en pausa**): si A es `To check` **y** B es `FX Retail Inv` a la vez → `WDPCTSRWRKFX13` (TSFX13). En pausa, esas filas se omiten. Para reactivarlo, poné `"caso_especial_activo": True` en `FORMATOS["anterior"]`.
 5. **Submit** y **Close**. En modo simulación, **Close** y **Discard** (no se guarda nada).
 
 Todo está en un solo archivo: `ui_automation.py`.
@@ -40,15 +42,15 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 
 1. Copiá `config_local.example.py` como `config_local.py`, en esta misma carpeta.
 2. Completá `APP_URL` con la URL real de Pega.
-3. Completá `XLSX_RUTA` con la ruta del XLSX en la carpeta de red. Así no hace falta copiar el archivo a esta carpeta. Si no la completás, pasá el archivo como argumento.
+3. Completá `XLSX_RUTAS` con la ruta de cada XLSX en la carpeta de red (`"anterior"` y `"nuevo"`). Así no hace falta copiar los archivos a esta carpeta.
 
 `config_local.py` está en `.gitignore`, así que no se sube.
 
 **Excel y mapeo**
-- `COL_LOB` y `COL_JPV`: letras de las columnas. Por defecto `A` y `C`.
-- `COL_B`: columna B, que se usa solo en el caso especial. Por defecto `B`.
-- `MAPA_LOB`: LOB (columna A) → value de la work queue en el dropdown.
-- `CASO_ESPECIAL`: condición de A y B a la vez, y work queue destino. Las comparaciones no distinguen mayúsculas ni espacios de más.
+- `FORMATOS`: los dos formatos del XLSX. Cada uno tiene la columna del JPV (`col_jpv`), la columna B (`col_b`, solo para el caso especial), el mapeo LOB → work queue (`mapa`) y si el caso especial está activo (`caso_especial_activo`).
+- `FORMATO_DEFAULT`: formato que se usa si pasás una ruta sin `--formato`, o si no pasás nada.
+- `COL_LOB`: columna de la LOB (`A`, en los dos formatos).
+- Las comparaciones no distinguen mayúsculas ni espacios de más.
 - `XLSX_HAS_HEADER`: `True` si la primera fila es encabezado.
 
 **Selectores (sección `CONFIGURACIÓN` de `ui_automation.py`)**
@@ -65,13 +67,23 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 
 ## 4. Preparar el XLSX
 
+Hay dos formatos. El archivo tiene que ser `.xlsx` y las demás columnas se ignoran. No subas archivos con datos al repo.
+
+**Formato anterior** (`anterior`):
+
 | Comments (A) | B | ID (C) | … |
 |---|---|---|---|
 | Corp&FI | … | JPV2026118-000000 | … |
 | Retail | … | JPV2026118-000001 | … |
 | To check | FX Retail Inv | JPV2026118-000002 | … |
 
-Las demás columnas se ignoran. El archivo tiene que ser `.xlsx`. No subas archivos con datos al repo.
+**Formato nuevo** (`nuevo`):
+
+| Comments (A) | ID (B) | … |
+|---|---|---|
+| Corp&FI | JPV2026118-000000 | … |
+| FX Retail | JPV2026118-000001 | … |
+| Unknown | JPV2026118-000002 | … |
 
 ## 5. Ejecutar
 
@@ -79,10 +91,11 @@ Probá primero con un XLSX de una sola fila.
 
 ```bash
 cd reasignar-casos-pega-lob
-python ui_automation.py
+python ui_automation.py anterior
+python ui_automation.py nuevo
 ```
 
-Sin argumentos, usa `XLSX_RUTA` de `config_local.py`. Si preferís otro archivo, pasalo: `python ui_automation.py datos.xlsx`.
+`anterior` y `nuevo` usan la ruta de `XLSX_RUTAS` y el formato correspondiente. Para un archivo cualquiera: `python ui_automation.py ruta.xlsx --formato nuevo`. Sin argumentos, usa `XLSX_RUTA` con `FORMATO_DEFAULT`.
 
 1. Se abre el navegador en Pega y el script hace los clicks de SSO (**Login with SSO** y **JPMorgan Chase (Default)**). Con `AUTO_SSO_CLICKS = False` los hacés a mano.
 2. Completá usuario, contraseña y MFA en el navegador. Cuando se vea Pega, volvé a la terminal y presioná Enter.

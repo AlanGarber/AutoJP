@@ -143,7 +143,7 @@ Esta automatización reasigna cada caso de la basket de Pega a la work queue que
 
 - Probá primero con un Excel de una sola fila, con un caso que puedas revertir a mano en Pega.
 - El Excel tiene datos de casos y JPV. No lo compartas en chats o correos fuera del equipo.
-- El Excel tiene que ser `.xlsx` y tener la LOB en la columna A (`Corp&FI`, `Retail` o `To check`), la columna B (solo para el caso especial, `FX Retail Inv`) y el JPV en la columna C (ID). Las demás columnas se ignoran.
+- El Excel tiene que ser `.xlsx` y puede venir en dos formatos. En los dos, la LOB está en la columna A. Formato anterior (`anterior`): el JPV en la columna C, y la columna B solo para el caso especial. Formato nuevo (`nuevo`): el JPV en la columna B. Las demás columnas se ignoran.
 
 ## Primera vez (instalación)
 
@@ -156,7 +156,7 @@ pip install playwright openpyxl
 ```
 
 2. Dentro de la carpeta `AutoJP\reasignar-casos-pega-lob`, copiá el archivo `config_local.example.py` y renombrá la copia a `config_local.py`.
-3. Abrí `config_local.py` con el Bloc de notas. Reemplazá la URL por la de Pega y completá `XLSX_RUTA` con la ruta de la carpeta de red que te pasó Alan. **Guardá el archivo antes de cerrarlo** (menú Archivo > Guardar, o Ctrl+S).
+3. Abrí `config_local.py` con el Bloc de notas. Reemplazá la URL por la de Pega y completá `XLSX_RUTAS` con las rutas de la carpeta de red que te pasó Alan (una para `anterior` y otra para `nuevo`). **Guardá el archivo antes de cerrarlo** (menú Archivo > Guardar, o Ctrl+S).
 
 Si alguna de estas líneas falla, pedí ayuda a Alan antes de seguir.
 
@@ -174,13 +174,14 @@ cd "C:\Users\SID\OneDrive - JPMorgan Chase\Desktop\AutoJP\reasignar-casos-pega-l
 
 ### Paso 2: Correr el script
 
-Copiá este comando, pegalo en la terminal y apretá Enter:
+Elegí el comando según el archivo que te toca, copialo, pegalo en la terminal y apretá Enter:
 
 ```
-python ui_automation.py
+python ui_automation.py anterior
+python ui_automation.py nuevo
 ```
 
-El script toma el Excel de la carpeta de red, configurada en `config_local.py`. Si el Excel no está, lo avisa en la terminal y no abre el navegador.
+El script toma el Excel de la carpeta de red que corresponde a cada comando, configurada en `config_local.py`. Si el Excel no está, lo avisa en la terminal y no abre el navegador.
 
 ### Paso 3: Iniciar sesión
 

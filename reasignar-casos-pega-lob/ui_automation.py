@@ -3,25 +3,28 @@
 Reasigna casos de Pega a la work queue que corresponde a su LOB, a partir de un XLSX (una pasada por fila).
 
 Por cada fila:
-  1. Hace click en el JPV (columna C, "ID") en la basket (popup). El caso se abre en la ventana principal.
+  1. Hace click en el JPV (columna C en el formato anterior, B en el nuevo) en la basket (popup). El caso se abre en la ventana principal.
   2. Pestaña Work: si el case owner no es FX1213, la fila se saltea sin tocar el caso.
   3. Actions > Reassign. Si Reassign no está en el menú, Actions > Perform research (con el nombre del empleado) > Reassign.
-  4. Elige la work queue en el dropdown "Work Queue" según la columna A y, en el caso especial, la columna B
-     (ver destino_para).
+  4. Elige la work queue en el dropdown "Work Queue" según la columna A (y, en el formato anterior, el caso especial con B).
+     Ver destino_para.
   5. Submit y Close. En DRY_RUN, en cambio, Close y Discard (no se guarda nada).
 
 Antes de la primera fila, vos hacés el login en la ventana principal, abrís la basket
 desde "View Queue for" (popup) y después volvés a la terminal y presionás Enter.
 
 Uso:
-    python ui_automation.py                     (usa XLSX_RUTA de config_local.py)
-    python ui_automation.py datos.xlsx          (usa ese archivo)
+    python ui_automation.py anterior            (usa XLSX_RUTAS["anterior"] y el formato anterior)
+    python ui_automation.py nuevo               (usa XLSX_RUTAS["nuevo"] y el formato nuevo)
+    python ui_automation.py ruta.xlsx --formato nuevo   (un archivo cualquiera, con el formato indicado)
+    python ui_automation.py                     (usa XLSX_RUTA y FORMATO_DEFAULT)
     python ui_automation.py --buscar JPV-XXXX   (prueba: solo busca el JPV, no reasigna)
 
 Por defecto corre con DRY_RUN = False (reasigna de verdad). Genera resultados.csv y una captura (error_fila_N.png)
 por cada fila que falle.
 """
 
+import argparse
 import csv
 import logging
 import os
@@ -51,20 +54,39 @@ try:
     from config_local import XLSX_RUTA
 except ImportError:
     pass
+XLSX_RUTAS = {}  # rutas por formato, en config_local.py: {"anterior": "...", "nuevo": "..."}
+try:
+    from config_local import XLSX_RUTAS
+except ImportError:
+    pass
 
 # --- Excel ---
+# Dos formatos de XLSX. Se elige con "python ui_automation.py anterior" / "nuevo", o con --formato.
+FORMATOS = {
+    "anterior": {
+        "col_jpv": "C",                        # columna "ID": JPV
+        "col_b": "B",                          # se usa solo en el caso especial
+        "mapa": {                              # LOB (columna A) -> value de la work queue en el dropdown
+            "Corp&FI": "WDPCTSTWRKFX12",
+            "Retail": "WDPCTSRWRKFX13",
+        },
+        "caso_especial_activo": False,         # EN PAUSA: con False, las filas "To check" se omiten
+    },
+    "nuevo": {
+        "col_jpv": "B",                        # JPV
+        "col_b": None,                         # no se usa
+        "mapa": {
+            "Corp&FI": "WDPCTSTWRKFX12",
+            "FX Retail": "WDPCTSRWRKFX13",     # "Unknown" no tiene work queue: se omite
+        },
+        "caso_especial_activo": False,         # no aplica en este formato
+    },
+}
+FORMATO_DEFAULT = "anterior"   # formato si no se indica (cuando se pasa una ruta sin --formato, o sin argumentos)
+COL_LOB = "A"                  # columna "Comments": LOB, en los dos formatos
 XLSX_SHEET = None              # None = primera hoja; o el nombre de la hoja, por ejemplo "Hoja1"
 XLSX_HAS_HEADER = True         # True: la primera fila es encabezado y se saltea
-COL_LOB = "A"                  # columna "Comments": LOB
-COL_B = "B"                    # columna B: se usa solo en el caso especial
-COL_JPV = "C"                  # columna "ID": JPV (ID del caso)
-MAPA_LOB = {                   # LOB (columna A) -> value de la work queue en el dropdown
-    "Corp&FI": "WDPCTSTWRKFX12",
-    "Retail": "WDPCTSRWRKFX13",
-}
-# Caso especial: se cumplen las dos condiciones a la vez (A y B) -> work queue destino.
-# EN PAUSA: con False, las filas "To check" se omiten. Cambiar a True para reactivarlo.
-CASO_ESPECIAL_ACTIVO = False
+# Caso especial (formato anterior): se cumplen las dos condiciones a la vez (A y B) -> work queue destino.
 CASO_ESPECIAL = {
     "lob": "To check",
     "col_b": "FX Retail Inv",
@@ -461,36 +483,40 @@ def normalizar(texto: str) -> str:
     return " ".join(texto.split()).casefold()
 
 
-def destino_para(lob: str, col_b: str):
-    """Work queue destino de la fila, o None si no corresponde.
+def destino_para(lob: str, col_b: str, formato: dict):
+    """Work queue destino de la fila según el formato, o None si no corresponde.
 
-    El caso especial exige A y B a la vez. Si no se cumple, rige el mapeo de la columna A.
+    El caso especial (solo formato anterior, y solo si está activo) exige A y B a la vez.
+    Si no se cumple, rige el mapeo de la columna A.
     """
     if (
-        CASO_ESPECIAL_ACTIVO
+        formato["caso_especial_activo"]
         and normalizar(lob) == normalizar(CASO_ESPECIAL["lob"])
         and normalizar(col_b) == normalizar(CASO_ESPECIAL["col_b"])
     ):
         return CASO_ESPECIAL["destino"]
-    for lob_mapeada, destino in MAPA_LOB.items():
+    for lob_mapeada, destino in formato["mapa"].items():
         if normalizar(lob) == normalizar(lob_mapeada):
             return destino
     return None
 
 
-def read_rows(path: Path):
-    """Devuelve [(nro_fila, lob, col_b, jpv)] para cada fila del XLSX que tenga algún dato."""
+def read_rows(path: Path, formato: dict):
+    """Devuelve [(nro_fila, lob, col_b, jpv)] para cada fila del XLSX que tenga algún dato.
+
+    col_b queda vacía si el formato no usa la columna B.
+    """
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         ws = wb[XLSX_SHEET] if XLSX_SHEET else wb.active
         idx_lob = column_index_from_string(COL_LOB) - 1
-        idx_b = column_index_from_string(COL_B) - 1
-        idx_jpv = column_index_from_string(COL_JPV) - 1
+        idx_jpv = column_index_from_string(formato["col_jpv"]) - 1
+        idx_b = column_index_from_string(formato["col_b"]) - 1 if formato["col_b"] else None
         first_row = 2 if XLSX_HAS_HEADER else 1
         rows = []
         for nro, row in enumerate(ws.iter_rows(min_row=first_row, values_only=True), start=first_row):
             lob = to_text(row[idx_lob]) if idx_lob < len(row) else ""
-            col_b = to_text(row[idx_b]) if idx_b < len(row) else ""
+            col_b = to_text(row[idx_b]) if idx_b is not None and idx_b < len(row) else ""
             jpv = to_text(row[idx_jpv]) if idx_jpv < len(row) else ""
             if lob or col_b or jpv:
                 rows.append((nro, lob, col_b, jpv))
@@ -650,36 +676,44 @@ def buscar_solo(jpv: str) -> None:
             browser.close()
 
 
-def ruta_del_excel(argumentos):
-    """Ruta del XLSX: la que se pasa como argumento, o XLSX_RUTA de config_local.py. None si no hay ninguna."""
-    if len(argumentos) == 2:
-        return Path(argumentos[1])
-    if XLSX_RUTA:
-        return Path(XLSX_RUTA)
-    return None
+def resolver_xlsx(archivo, formato_pedido):
+    """Devuelve (ruta, nombre_de_formato). Ruta None si no hay ninguna configurada."""
+    if archivo in FORMATOS:
+        ruta = XLSX_RUTAS.get(archivo)
+        return (Path(ruta) if ruta else None), archivo
+    formato = formato_pedido or FORMATO_DEFAULT
+    if archivo:
+        return Path(archivo), formato
+    return (Path(XLSX_RUTA) if XLSX_RUTA else None), formato
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--buscar":
-        buscar_solo(sys.argv[2])
+    parser = argparse.ArgumentParser(description="Reasigna casos de Pega a la work queue según la LOB, desde un XLSX.")
+    parser.add_argument("archivo", nargs="?",
+                        help="'anterior', 'nuevo' o la ruta de un .xlsx. Sin valor, usa XLSX_RUTA.")
+    parser.add_argument("--formato", choices=list(FORMATOS),
+                        help="formato del XLSX cuando se pasa una ruta (si no, FORMATO_DEFAULT)")
+    parser.add_argument("--buscar", metavar="JPV",
+                        help="prueba: solo busca el JPV en la basket, no reasigna nada")
+    args = parser.parse_args()
+
+    if args.buscar:
+        buscar_solo(args.buscar)
         return
-    if len(sys.argv) > 2:
-        print("Uso: python ui_automation.py [datos.xlsx]")
-        print("     python ui_automation.py --buscar JPV-XXXX   (prueba: solo busca, no reasigna)")
-        sys.exit(1)
 
     inicio = time.monotonic()
-    ruta = ruta_del_excel(sys.argv)
+    ruta, formato_nombre = resolver_xlsx(args.archivo, args.formato)
+    formato = FORMATOS[formato_nombre]
     if ruta is None:
-        print("Falta la ruta del XLSX: pasala como argumento o completá XLSX_RUTA en config_local.py.")
+        print(f"Falta la ruta del XLSX. Completá XLSX_RUTAS['{formato_nombre}'] en config_local.py, o pasala como argumento.")
         sys.exit(1)
     if not ruta.exists():
         print(f"No encuentro el XLSX: {ruta}")
-        print("Revisá XLSX_RUTA en config_local.py y que la carpeta de red esté conectada.")
+        print("Revisá la ruta en config_local.py y que la carpeta de red esté conectada.")
         sys.exit(1)
 
-    rows = read_rows(ruta)
-    log.info("Filas a procesar: %d (DRY_RUN=%s)", len(rows), DRY_RUN)
+    rows = read_rows(ruta, formato)
+    log.info("Formato: %s. Filas a procesar: %d (DRY_RUN=%s)", formato_nombre, len(rows), DRY_RUN)
     # Se valida antes de abrir el navegador: el caso especial necesita que A y B coincidan.
     resultados = []
 
@@ -693,7 +727,7 @@ def main():
                     resultados.append((nro_r, lob_r, jpv_r, "", "NO PROCESADA", "La basket se cerró"))
                 break
 
-            destino = destino_para(lob, col_b)
+            destino = destino_para(lob, col_b, formato)
             if not jpv:
                 resultados.append((nro, lob, jpv, "", "OMITIDA", "JPV vacío"))
                 imprimir(nro, lob, jpv, "OMITIDA", "JPV vacío")
