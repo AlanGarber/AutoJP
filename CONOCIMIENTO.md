@@ -91,15 +91,17 @@ Se corre desde la carpeta `asignar-casos-empleados` con el XLSX del día, por ej
 Reasigna cada caso a la work queue que corresponde a su LOB.
 
 ### Archivo de entrada (XLSX)
-- Columna A (**Comments**): LOB.
-- Columna B: se usa solo en el caso especial.
-- Columna C (**ID**): JPV, que es el ID del caso.
+Dos formatos, elegidos con `python ui_automation.py anterior` o `nuevo` (2026-12-02):
+- `anterior` (`FORMATO_DEFAULT`): A (**Comments**) = LOB; B = solo para el caso especial; C (**ID**) = JPV.
+- `nuevo`: A (**Comments**) = LOB; B (**ID**) = JPV. Sin caso especial.
+- Cada formato tiene su ruta en `XLSX_RUTAS` de `config_local.py`. Ninguna ruta ni archivo se sube al repo.
 
 ### Reglas de negocio
-- `Corp&FI` → work queue `WDPCTSTWRKFX12`.
-- `Retail` → work queue `WDPCTSRWRKFX13`.
+- `Corp&FI` → work queue `WDPCTSTWRKFX12` (en los dos formatos).
+- Formato anterior: `Retail` → `WDPCTSRWRKFX13`. Formato nuevo: `FX Retail` → `WDPCTSRWRKFX13` (2026-12-02).
+- `Unknown` (o cualquier otro valor de A) no tiene work queue: la fila se omite.
 - Work queue FX13 (2026-11-18): el value correcto es `WDPCTSRWRKFX13` (con `SR`, no `ST`). Lo confirmó Alan en la app. FX12 sigue siendo `WDPCTSTWRKFX12`.
-- **Caso especial (en pausa desde 2026-11-18):** si A es `To check` **y** B es `FX Retail Inv` a la vez, iría a `WDPCTSRWRKFX13`. Mientras esté en pausa (`CASO_ESPECIAL_ACTIVO = False`), esas filas se omiten. Si solo se cumple una de las dos, la fila se omite.
+- **Caso especial (en pausa desde 2026-11-18):** si A es `To check` **y** B es `FX Retail Inv` a la vez, iría a `WDPCTSRWRKFX13`. Mientras esté en pausa (`FORMATOS["anterior"]["caso_especial_activo"] = False`), esas filas se omiten. Solo existe en el formato anterior. Si solo se cumple una de las dos, la fila se omite.
 - El caso solo se reasigna si su case owner es exactamente `FX1213`. Hoy la validación busca ese valor como palabra completa dentro del panel Work; falta pasarla a igualdad exacta con el locator del campo **Case owner**.
 
 ### Flujo
@@ -117,11 +119,11 @@ Estados: `SIMULADO` (DRY_RUN), `OK`, `ERROR`, `OMITIDA` (owner distinto de `FX12
 - `DRY_RUN = False` desde 2026-11-18: el script hace Submit y Close de verdad. Antes estaba en `True` (Close y Discard). Se cambió a pedido del usuario, con los selectores PLACEHOLDER todavía sin validar.
 - `ZOOM_BASKET = 0.5` (2026-11-18): la basket se achica al 50% por CSS al cargarla, para que entren más filas y el scroll sea más corto. Alan confirmó que el zoom manual funciona. Si se hace Ctrl + - a mano en el mismo sitio, el efecto se suma: poner `None`.
 - `JPV_LINK_NTH = 2`: índice del link del JPV en la basket, según codegen. Confirmado el 2026-11-18.
-- `CASO_ESPECIAL_ACTIVO = False`: pausa del caso "To check". Decidido el 2026-11-18 para testear.
+- `FORMATOS["anterior"]["caso_especial_activo"] = False`: pausa del caso "To check" (formato anterior). Decidido el 2026-11-18 para testear.
 - Ventana maximizada (2026-11-18): con el navegador en tamaño chico no aparece el dropdown **View Queue for**. Por eso el script abre el navegador maximizado (`MAXIMIZAR_VENTANA = True`).
 - Grilla de la basket (2026-11-18): tiene muchos JPV y hay que bajar para verlos. El scroll se hace por JavaScript sobre los contenedores con scroll, no con la rueda del mouse (la rueda no llegaba a la grilla). Desde 2026-11-18 recorre la grilla desde arriba en pasos chicos y revisa después de cada paso hasta el final; se probó sobre una grilla de prueba local. El click va sobre el link visible del JPV (no sobre el elemento número 2, que puede no ser el visible). El script busca bajando y, si no aparece, desde el inicio. La basket se maximiza por CDP (`Browser.setWindowBounds`). Pendiente de verificar contra Pega.
 - Instrucciones (2026-11-19): `INSTRUCCIONES.MD` cubre las dos automatizaciones, cada una en su sección. La B (reasignar-casos-pega-lob) tiene instrucciones de uso diario, separadas de la A.
-- Excel (2026-11-19): el XLSX se lee directo de la carpeta de red del equipo, sin copiarlo a la carpeta del script. La ruta va en `XLSX_RUTA` de `config_local.py` y no se sube al repo. Sin argumento, el script usa esa ruta; con argumento, usa el archivo pasado.
+- Excel (2026-11-19): el XLSX se lee directo de la carpeta de red del equipo, sin copiarlo a la carpeta del script. Desde 2026-12-02 las rutas van en `XLSX_RUTAS` de `config_local.py` (una por formato) y no se suben al repo. `anterior` y `nuevo` eligen archivo y formato; con una ruta, se usa `--formato` (por defecto, `FORMATO_DEFAULT`). Sin argumento, se usa `XLSX_RUTA`.
 - Actions (2026-11-23): en la automatización B, si Reassign no está en el menú, primero se prueba **MessageAttached** (Reassign dentro), y después **Perform research**. Mismo orden que en la A, pedido por Alan. Finalizar sigue igual: Submit y Close.
 - Modo prueba (2026-11-19): `--buscar JPV` busca un JPV en la basket sin hacer clic ni reasignar. Se usa para probar antes de tener el Excel.
 - Basket (2026-11-18): la grilla tiene paginación al final (botones Next y Previous), confirmado por Alan. Cada búsqueda de JPV empieza en la página 1, recorre la página de arriba hacia abajo y pasa a la siguiente hasta la última. Si no aparece, la fila se omite y la siguiente fila arranca otra vez desde la página 1. Puede estar dentro de un iframe de la basket, así que el script busca y hace scroll en la página y en todos sus frames. Los selectores de Next y Previous son suposiciones, a validar en la VDI. Si un JPV no aparece, `diagnostico_basket.txt` indica en qué frame está el texto.
@@ -198,6 +200,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 - **Ritmo:** se agregó una pausa entre filas porque el script iba demasiado rápido.
 - **Pega:** se diagnosticó la estructura. La basket es un popup y el caso se abre en la ventana principal, con los controles dentro de iframes `PegaGadget*`. Por eso el script trabaja con dos páginas.
 - **2026-11-18, reasignar-casos-pega-lob:** se confirmó con codegen el flujo de work queue. Retail → `WDPCTSRWRKFX13` y el índice del JPV en la basket quedaron confirmados. Se decidió que el caso especial "To check" queda en pausa para testear el resto del flujo.
+- **2026-12-02, reasignar-casos-pega-lob:** conviven dos formatos de XLSX, `anterior` (por defecto) y `nuevo`, elegidos por argumento sin tocar código. El caso especial "To check" existe solo en el formato anterior y sigue en pausa. Pedido de Alan.
 - **2026-11-19, asignar-casos-empleados:** los tipos `Miscellaneous` y `OFAC` solo se reasignan si el equipo es AUTOCV. Para otros equipos, la fila se omite sin tocar el caso. Pedido de Alan.
 - **Outlook:** `mails-sin-responder` se creó y se revisó su código. Quedó como solo lectura.
 - **Instrucciones para el equipo:** se quitó la opción de ZIP. Se usa solo `git clone`.
@@ -211,7 +214,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 ### reasignar-casos-pega-lob
 - Cambiar la validación del owner a igualdad exacta, con el locator del campo **Case owner** en la pestaña Work.
 - Confirmar los selectores `PLACEHOLDER` contra la app real.
-- Caso especial "To check" en pausa (`CASO_ESPECIAL_ACTIVO = False`). Antes de reactivarlo, confirmar que TSFX13 = `WDPCTSRWRKFX13` y si la validación de owner aplica también a ese caso.
+- Caso especial "To check" en pausa (`FORMATOS["anterior"]["caso_especial_activo"] = False`). Antes de reactivarlo, confirmar que TSFX13 = `WDPCTSRWRKFX13` y si la validación de owner aplica también a ese caso.
 - Validar selectores y el campo Case owner en la VDI, con casos de prueba controlados (DRY_RUN ya está en `False`).
 
 ### mails-sin-responder
