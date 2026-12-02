@@ -103,6 +103,13 @@ TEAMS_ALLOWED = {"AUTOCV", "FX ChaseTr", "iFX", "FX Retail Inv"}  # solo se proc
 # Owners exigidos por equipo. Si el equipo no está acá, se usa OWNERS_ALLOWED.
 # FX Retail Inv (2026-11-25): el campo Work tiene que decir FX13.
 OWNERS_POR_EQUIPO = {"FX Retail Inv": ("FX13",)}
+# Textos que tiene que tener el campo Work además del owner (2026-12-02). Cada grupo se cumple si aparece
+# alguno de sus valores (palabra completa). Si falta algún grupo, la fila se saltea sin reasignar.
+# FX Retail Inv: además de FX13, aparece CIG o CAW. FX ChaseTr: aparece alguna de las secuencias.
+REQUERIDOS_EN_WORK_POR_EQUIPO = {
+    "FX Retail Inv": (("CIG", "CAW"),),
+    "FX ChaseTr": (("SWW", "ATS", "PAW", "FDW", "WLT", "PDC", "GAX", "IFX"),),
+}
 COL_CASE_TYPE = "D"        # columna con el tipo de caso
 # Archivo failed: si el nombre del archivo contiene esta palabra, el script lo lee como failed.
 # Columnas: A = Investigator (assignee), B = JPV, E = Sub LOB. No tiene equipo ni tipo de caso.
@@ -334,7 +341,8 @@ class Cronometro:
 CRONO = Cronometro()
 
 
-def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED) -> None:
+def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED,
+                requeridos: tuple = ()) -> None:
     CRONO.reiniciar()
     paso = CRONO.marcar("buscar JPV")
     try:
@@ -368,6 +376,9 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             raise SkipRow(f"no se reasigna. Campo work dice {OWNER_NO_REASIGNAR}")
         if not any(contiene_valor(owner, o) for o in owners):
             raise SkipRow(f"no se reasigna: el campo Work no dice {' ni '.join(owners)}")
+        for grupo in requeridos:
+            if not any(contiene_valor(owner, v) for v in grupo):
+                raise SkipRow(f"no se reasigna: el campo Work no dice {' ni '.join(grupo)}")
         if menu_option_visible(pega, REOPEN_BUTTON):
             raise SkipRow("tiene el botón Reopen: no se reasigna")
 
@@ -539,10 +550,12 @@ def procesar_filas(rows: list, failed: bool, results: list) -> None:
                     continue
             if failed:
                 owners = OWNERS_POR_SUB_LOB.get(team, OWNERS_ALLOWED)  # en failed, "team" es el Sub LOB
+                requeridos = ()  # en failed no aplican los textos por equipo
             else:
                 owners = OWNERS_POR_EQUIPO.get(team, OWNERS_ALLOWED)
+                requeridos = REQUERIDOS_EN_WORK_POR_EQUIPO.get(team, ())
             try:
-                process_row(page, assignee, jpv, case_type, owners)
+                process_row(page, assignee, jpv, case_type, owners, requeridos)
                 log.info(f"{GREEN}OK - JPV %s asignado a %s{RESET}", jpv, assignee)
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
                 results.append([row_no, assignee, jpv, "OK", ""])
