@@ -196,7 +196,7 @@ def cargar_listado() -> set:
     return nombres
 
 
-def read_rows(path: Path, failed: bool = False):
+def read_rows(path: Path, failed: bool = False, tarde: bool = False):
     """Devuelve [(nro_fila, assignee, jpv, equipo, tipo_caso)] para cada fila válida del XLSX.
 
     En failed, el cuarto campo es el Sub LOB (columna E) y el tipo de caso queda vacío.
@@ -209,12 +209,15 @@ def read_rows(path: Path, failed: bool = False):
         if hoja is None and not con_prior:
             sys.exit(f"El XLSX no tiene ninguna de las hojas {', '.join(repr(h) for h in XLSX_SHEETS)} "
                      f"ni {PRIOR_CASES_SHEET!r}. Hojas encontradas: {', '.join(wb.sheetnames)}")
+        # Corrida de las 18 hs (--corrida tarde): Cases Distribution también se filtra por el listado. Al mediodía no.
+        filtra_distribucion = tarde and not failed and hoja is not None
+        listado = cargar_listado() if (con_prior or filtra_distribucion) else set()
         rows = []
         if con_prior:
-            rows.extend(_leer_prior_cases(wb[PRIOR_CASES_SHEET], cargar_listado()))
+            rows.extend(_leer_prior_cases(wb[PRIOR_CASES_SHEET], listado))
         if hoja is not None:
             log.info("Usando la hoja '%s'", hoja)
-            rows.extend(_leer_distribucion(wb[hoja], failed))
+            rows.extend(_leer_distribucion(wb[hoja], failed, listado if filtra_distribucion else None))
         return rows
     finally:
         wb.close()
@@ -243,8 +246,8 @@ def _leer_prior_cases(ws, listado: set) -> list:
     return rows
 
 
-def _leer_distribucion(ws, failed: bool) -> list:
-    """Filas de la hoja de distribución (archivo normal o failed)."""
+def _leer_distribucion(ws, failed: bool, listado=None) -> list:
+    """Filas de la hoja de distribución (archivo normal o failed). Si viene un listado, solo entran los assignee que estén en él."""
     idx_assignee = column_index_from_string(COL_ASSIGNEE) - 1
     idx_jpv = column_index_from_string(COL_JPV) - 1
     if failed:
@@ -267,6 +270,9 @@ def _leer_distribucion(ws, failed: bool) -> list:
         if not assignee or not jpv:
             if assignee or jpv:  # fila incompleta: se avisa, no se procesa
                 log.warning("Fila %d omitida (falta assignee o JPV)", row_no)
+            continue
+        if listado is not None and assignee not in listado:
+            log.warning("Fila %d: '%s' no está en el listado. Se saltea.", row_no, assignee)
             continue
         rows.append((row_no, assignee, jpv, team, case_type))
     return rows
@@ -705,7 +711,7 @@ def unir_resultados(instancias: int) -> None:
     guardar_resultados(filas, Path(RESULTADOS_CSV), imprimir=True)
 
 
-def lanzar_instancias(xlsx_path: Path, rows: list, instancias: int) -> None:
+def lanzar_instancias(xlsx_path: Path, rows: list, instancias: int, corrida: str) -> None:
     """Lanza una instancia del script por cada tramo de filas, con una pausa entre arranques, y después une los resultados."""
     script = Path(__file__).resolve()
     procesos = []
@@ -718,7 +724,8 @@ def lanzar_instancias(xlsx_path: Path, rows: list, instancias: int) -> None:
                 log.info("Lanzando instancia %d de %d: %d filas (de la fila %s a la %s)",
                          k, instancias, len(tramo), tramo[0][0], tramo[-1][0])
             procesos.append(subprocess.Popen(
-                [sys.executable, str(script), str(xlsx_path), "--parte", str(k), "--instancias", str(instancias)]))
+                [sys.executable, str(script), str(xlsx_path), "--parte", str(k), "--instancias", str(instancias),
+                 "--corrida", corrida]))
         for proceso in procesos:
             proceso.wait()
     except KeyboardInterrupt:
@@ -737,6 +744,9 @@ def main() -> None:
     parser.add_argument("--instancias", type=int, default=INSTANCIAS,
                         help=f"ventanas de Edge en paralelo (por defecto {INSTANCIAS})")
     parser.add_argument("--parte", type=int, help="uso interno: número de la instancia hija")
+    parser.add_argument("--corrida", choices=["mediodia", "tarde"], default="mediodia",
+                        help="mediodia: Cases Distribution por equipo y Prior Cases por listado. "
+                             "tarde (18 hs): Cases Distribution y Prior Cases solo por listado de nombres")
     args = parser.parse_args()
 
     xlsx_path = Path(args.xlsx)
@@ -749,7 +759,8 @@ def main() -> None:
     todos_los_tipos = xlsx_path.name.casefold() == ARCHIVO_TODOS_LOS_TIPOS
     if todos_los_tipos:
         log.info("Distribution.xlsx: se asignan todos los tipos de caso para AUTOCV, FX ChaseTr e iFX")
-    rows = read_rows(xlsx_path, failed)
+    tarde = args.corrida == "tarde"
+    rows = read_rows(xlsx_path, failed, tarde)
     if failed:
         log.info("Archivo failed: solo se procesan las filas con Sub LOB %s", " o ".join(FAILED_SUB_LOBS))
     log.info("%d filas para procesar", len(rows))
@@ -775,7 +786,7 @@ def main() -> None:
             guardar_resultados(results)
         return
 
-    lanzar_instancias(xlsx_path, rows, args.instancias)
+    lanzar_instancias(xlsx_path, rows, args.instancias, args.corrida)
 
 
 if __name__ == "__main__":
