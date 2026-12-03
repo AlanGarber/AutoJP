@@ -302,6 +302,14 @@ def contiene_valor(texto: str, valor: str) -> bool:
     return re.search(rf"(?<![A-Za-z0-9]){re.escape(valor)}(?![A-Za-z0-9])", texto) is not None
 
 
+def contiene_copia(texto: str, codigo: str) -> bool:
+    """True si aparece una copia: el código (3 letras) seguido de 10 números, p. ej. CIG + 10 dígitos.
+
+    Sin letras o números pegados antes ni después.
+    """
+    return re.search(rf"(?<![A-Za-z0-9]){re.escape(codigo)}[0-9]{{10}}(?![A-Za-z0-9])", texto) is not None
+
+
 def contiene_frase(texto: str, frase: str) -> bool:
     """True si la frase aparece como palabra completa, sin importar mayúsculas ni cómo se partan los espacios (salto de línea incluido)."""
     partes = r"\s+".join(re.escape(p) for p in frase.split())
@@ -412,6 +420,25 @@ class Cronometro:
 CRONO = Cronometro()
 
 
+def leer_panel_estable(page: Page) -> str:
+    """Lee el panel de FXPM Txn cuando ya es visible y su texto no cambia entre dos lecturas.
+
+    Evita leer el panel antes de que se cargue la pestaña (que daría vacío o el texto de la pestaña anterior).
+    """
+    panel = find_frame_with(page, FXPM_PANEL).locator(FXPM_PANEL)
+    panel.wait_for(state="visible", timeout=PEGA_FRAME_TIMEOUT_MS)
+    anterior = None
+    texto = ""
+    for _ in range(5):
+        texto = panel.inner_text(timeout=PEGA_FRAME_TIMEOUT_MS)
+        if texto == anterior:
+            return texto
+        anterior = texto
+        page.wait_for_timeout(300)
+    log.warning("FXPM Txn: el texto del panel sigue cambiando; se usa la última lectura")
+    return texto
+
+
 def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED,
                 copias=None, copias_otro: tuple = (), solo_owner_y_copia: bool = False) -> None:
     CRONO.reiniciar()
@@ -453,16 +480,18 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             paso = CRONO.marcar("pestaña FXPM Txn")
             find_frame_with(page, FXPM_TAB).locator(FXPM_TAB).click()
             page.wait_for_timeout(STEP_PAUSE_MS)
-            texto_fxpm = find_frame_with(page, FXPM_PANEL).locator(FXPM_PANEL).inner_text(timeout=PEGA_FRAME_TIMEOUT_MS)
+            texto_fxpm = leer_panel_estable(page)
+            encontradas = [c for c in (copias or ()) + copias_otro if contiene_copia(texto_fxpm, c)]
+            log.info("JPV %s: copias en FXPM Txn: %s", jpv, ", ".join(encontradas) if encontradas else "ninguna")
             if copias is not None:
                 if texto_fxpm.strip():
-                    otra = next((c for c in copias_otro if contiene_valor(texto_fxpm, c)), None)
+                    otra = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
                     if otra:
                         raise CopiaNoAsignada(f"copia del otro equipo en FXPM Txn: {otra}")
-                    if not any(contiene_valor(texto_fxpm, c) for c in copias):
+                    if not any(contiene_copia(texto_fxpm, c) for c in copias):
                         raise CopiaNoAsignada("FXPM Txn tiene texto sin ninguna copia reconocida")
             else:
-                retail = next((c for c in copias_otro if contiene_valor(texto_fxpm, c)), None)
+                retail = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
                 if retail:
                     raise CopiaNoAsignada(f"copia de Retail en FXPM Txn: {retail}")
         if menu_option_visible(pega, REOPEN_BUTTON):
