@@ -54,12 +54,11 @@ Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assi
      - Mediodía: `Prior Cases` por listado de nombres. `Cases Distribution` solo para `FX ChaseTr` (Trader), `AUTOCV`, `iFX` y `FX Retail Inv`, sin listado.
      - 18 hs: `Prior Cases` y `Cases Distribution` solo por listado de nombres, sin filtro de equipo.
    - Desde 2026-12-02, copias en la pestaña **FXPM Txn** (`COPIAS_POR_EQUIPO`, solo flujo normal; el owner sigue en **Work**). Grupo Retail: `FX Retail Inv`. Grupo Tr: `FX ChaseTr`, `AUTOCV` e `iFX` (2026-12-02, pedido por Alan). Formato de la copia: código de 3 letras seguido de 10 números (2026-12-03, pedido por Alan; `contiene_copia`). Va en mayúsculas, como palabra completa, y nunca aparecen dos copias juntas. Reglas, pedidas por Alan:
-     - Pestaña vacía: se asigna al assignee del Excel.
+     - Sin copia en FXPM Txn (vacía o sin ninguna copia): se asigna al assignee del Excel, si Work está OK. (2026-12-03, pedido por Alan)
      - `FX Retail Inv`: si aparece una copia de Tr (`SWW`, `ATS`, `PAW`, `FDW`, `WLT`, `PDC`, `GAX`, `IFX`), no se asigna. Va al reporte de copias.
      - Tr (`FX ChaseTr`, `AUTOCV`, `iFX`): si aparece `CIG` o `CAW`, no se asigna. Va al reporte de copias.
-     - Texto sin ninguna copia de la lista: no se asigna y va al reporte de copias.
      - Copia propia del equipo: se asigna.
-     - El reporte de copias sale al final del run, en una tabla aparte de los errores (estado `COPIA` en `resultados.csv`). Pendiente: verificar en la VDI que el texto del panel `FXPM Txn` se lee bien.
+     - El reporte de copias sale al final del run, en una tabla aparte de los errores (estado `COPIA` en `resultados.csv`), en color violeta, con el motivo "pertenece a otro equipo". Pendiente: verificar en la VDI que el texto del panel `FXPM Txn` se lee bien.
    - Si aparece el botón de reabrir (`REOPEN_BUTTON`), se saltea.
 2a. Si Actions tiene **ReviewPymtPaidCorrectly**, el flujo es: Actions > ReviewPymtPaidCorrectly > Actions > **Cancel this Assignment** > Submit > Actions, y sigue el flujo normal. Pedido por Alan el 2026-11-24.
 2b. Optimización del 2026-11-24: una sola espera para que aparezca el menú Actions (en vez de 2 s por cada opción que no está). Pausas bajadas: `POST_SEARCH_PAUSE_MS` 1000 y `STEP_PAUSE_MS` 200. El log muestra el tiempo por fila y los pasos más lentos. Si vuelve a tocar el caso anterior o falla un click, subir las pausas. Reopen sigue esperando 2 s a propósito: un falso negativo reasignaría un caso reabierto.
