@@ -158,7 +158,7 @@ RECOVER_TIMEOUT_MS = 15000  # cuánto esperar la search bar al recuperarse de un
 RED = "\033[91m"
 GREEN = "\033[92m"
 YELLOW = "\033[93m"
-MAGENTA = "\033[95m"
+VIOLETA = "\033[35m"  # copias de otro equipo (2026-12-03)
 RESET = "\033[0m"
 if sys.platform == "win32":
     os.system("")  # activa los colores ANSI en la terminal de Windows
@@ -487,13 +487,12 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
                 if texto_fxpm.strip():
                     otra = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
                     if otra:
-                        raise CopiaNoAsignada(f"copia del otro equipo en FXPM Txn: {otra}")
-                    if not any(contiene_copia(texto_fxpm, c) for c in copias):
-                        raise CopiaNoAsignada("FXPM Txn tiene texto sin ninguna copia reconocida")
+                        raise CopiaNoAsignada(f"pertenece a otro equipo (copia {otra} en FXPM Txn)")
+                    # Sin copia o con copia propia: se asigna (siempre que Work esté OK).
             else:
                 retail = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
                 if retail:
-                    raise CopiaNoAsignada(f"copia de Retail en FXPM Txn: {retail}")
+                    raise CopiaNoAsignada(f"pertenece a Retail (copia {retail} en FXPM Txn)")
         if menu_option_visible(pega, REOPEN_BUTTON):
             raise SkipRow("tiene el botón Reopen: no se reasigna")
 
@@ -619,10 +618,10 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
     if copias and imprimir:
         ancho_jpv = max(len("JPV"), *(len(r[2]) for r in copias)) + 2
         ancho_asig = max(len("Asignado a"), *(len(r[1]) for r in copias)) + 2
-        print(f"\n{MAGENTA}CASOS NO ASIGNADOS POR COPIA{RESET}")
-        print(f"{MAGENTA}{'JPV':<{ancho_jpv}}{'Asignado a':<{ancho_asig}}Motivo{RESET}")
+        print(f"\n{VIOLETA}CASOS NO ASIGNADOS POR COPIA{RESET}")
+        print(f"{VIOLETA}{'JPV':<{ancho_jpv}}{'Asignado a':<{ancho_asig}}Motivo{RESET}")
         for r in copias:
-            print(f"{MAGENTA}{r[2]:<{ancho_jpv}}{r[1]:<{ancho_asig}}{r[4]}{RESET}")
+            print(f"{VIOLETA}{r[2]:<{ancho_jpv}}{r[1]:<{ancho_asig}}{r[4]}{RESET}")
         print()
     if errores and imprimir:
         # El ancho sale del dato más largo, con 2 espacios de separación, para que el JPV no pegue con el assignee
@@ -691,7 +690,7 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
                 results.append([row_no, assignee, jpv, "OK", ""])
             except CopiaNoAsignada as copia:
-                log.warning(f"{MAGENTA}JPV %s: %s. Va al reporte de copias.{RESET}", jpv, copia)
+                log.warning(f"{VIOLETA}JPV %s: %s. Va al reporte de copias.{RESET}", jpv, copia)
                 results.append([row_no, assignee, jpv, "COPIA", str(copia)])
             except SkipRow as skip:
                 log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, skip)
