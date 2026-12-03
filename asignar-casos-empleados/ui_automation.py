@@ -125,6 +125,8 @@ FAILED_FILE_MARK = "failed"
 # Archivo con todos los tipos de caso (2026-12-02): en este archivo se asignan todos los casos (OFAC, Miscellaneous y cualquier combinación)
 # de AUTOCV, FX ChaseTr e iFX. Es la excepción a la regla de solo AUTOCV. Se compara el nombre exacto, sin distinguir mayúsculas.
 ARCHIVO_TODOS_LOS_TIPOS = "distribution.xlsx"
+# Corrida de mediodía (2026-12-03): FX ChaseTr con estos tipos de caso no se reasigna. Comparación sin distinguir mayúsculas.
+TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA = ("miscellaneous", "ofac", "unable to apply credit")
 COL_SUB_LOB = "E"          # solo en failed: columna con el Sub LOB
 FAILED_SUB_LOBS = ("12", "13")  # solo en failed: se procesan las filas cuyo Sub LOB dice alguno de estos (palabra completa). Antes solo "12"
 # Owners exigidos en failed por Sub LOB (2026-11-25): el Sub LOB 13 tiene que tener FX13 en el campo Work. El resto usa OWNERS_ALLOWED.
@@ -635,7 +637,7 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
              len(ok), len(errores), len(copias), len(sin_procesar), out.resolve())
 
 
-def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: bool = False) -> None:
+def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: bool = False, mediodia: bool = False) -> None:
     """Abre un navegador, hace el login y procesa las filas. Va agregando a results."""
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=["--start-maximized"])
@@ -668,6 +670,12 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     continue
                 if not todos_los_tipos and solo_autocv(team, case_type):
                     motivo = f"tipo '{case_type}' solo se procesa para el equipo {TEAM_AUTOCV}"
+                    log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
+                    results.append([row_no, assignee, jpv, "OMITIDA", motivo])
+                    continue
+                if mediodia and team == "FX ChaseTr" and case_type.casefold().strip() in TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA:
+                    motivo = (f"no se reasigna: FX ChaseTr con tipo '{case_type}' en la corrida de mediodía "
+                              f"(solo se reasignan los casos sin ese tipo)")
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
@@ -801,7 +809,7 @@ def main() -> None:
         tramo = tramo_de_filas(rows, args.parte, args.instancias)
         results = []
         try:
-            procesar_filas(tramo, failed, results, todos_los_tipos)
+            procesar_filas(tramo, failed, results, todos_los_tipos, args.corrida == "mediodia")
         finally:
             guardar_resultados(results, Path(f"resultados_parte{args.parte}.csv"), imprimir=False)
         return
@@ -809,7 +817,7 @@ def main() -> None:
     if args.instancias == 1:
         results = []
         try:
-            procesar_filas(rows, failed, results, todos_los_tipos)
+            procesar_filas(rows, failed, results, todos_los_tipos, args.corrida == "mediodia")
         finally:
             guardar_resultados(results)
         return
