@@ -53,7 +53,7 @@ Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assi
    - Dos corridas con el mismo `Distribution.xlsx` (2026-12-02, pedido por Alan), con `--corrida mediodia` (por defecto) o `--corrida tarde`:
      - Mediodía: `Prior Cases` por listado de nombres. `Cases Distribution` solo para `FX ChaseTr` (Trader), `AUTOCV`, `iFX` y `FX Retail Inv`, sin listado.
      - 18 hs: `Prior Cases` y `Cases Distribution` solo por listado de nombres, sin filtro de equipo.
-   - Desde 2026-12-02, copias en la pestaña **FXPM Txn** (`COPIAS_POR_EQUIPO`, solo flujo normal; el owner sigue en **Work**). Grupo Retail: `FX Retail Inv`. Grupo Tr: `FX ChaseTr`, `AUTOCV` e `iFX` (2026-12-02, pedido por Alan). Las copias van en mayúsculas, como palabra completa, y nunca aparecen dos copias juntas. Reglas, pedidas por Alan:
+   - Desde 2026-12-02, copias en la pestaña **FXPM Txn** (`COPIAS_POR_EQUIPO`, solo flujo normal; el owner sigue en **Work**). Grupo Retail: `FX Retail Inv`. Grupo Tr: `FX ChaseTr`, `AUTOCV` e `iFX` (2026-12-02, pedido por Alan). Formato de la copia: código de 3 letras seguido de 10 números (2026-12-03, pedido por Alan; `contiene_copia`). Va en mayúsculas, como palabra completa, y nunca aparecen dos copias juntas. Reglas, pedidas por Alan:
      - Pestaña vacía: se asigna al assignee del Excel.
      - `FX Retail Inv`: si aparece una copia de Tr (`SWW`, `ATS`, `PAW`, `FDW`, `WLT`, `PDC`, `GAX`, `IFX`), no se asigna. Va al reporte de copias.
      - Tr (`FX ChaseTr`, `AUTOCV`, `iFX`): si aparece `CIG` o `CAW`, no se asigna. Va al reporte de copias.
