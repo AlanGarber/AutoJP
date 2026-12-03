@@ -127,6 +127,8 @@ FAILED_FILE_MARK = "failed"
 ARCHIVO_TODOS_LOS_TIPOS = "distribution.xlsx"
 # Corrida de mediodía (2026-12-03): FX ChaseTr con estos tipos de caso no se reasigna. Comparación sin distinguir mayúsculas.
 TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA = ("miscellaneous", "ofac", "unable to apply credit")
+# Grupo Tr (2026-12-03): los assignees del listado solo se asignan si el equipo (columna C) es de este grupo.
+EQUIPOS_TR = ("FX ChaseTr", "AUTOCV", "iFX")
 COL_SUB_LOB = "E"          # solo en failed: columna con el Sub LOB
 FAILED_SUB_LOBS = ("12", "13")  # solo en failed: se procesan las filas cuyo Sub LOB dice alguno de estos (palabra completa). Antes solo "12"
 # Owners exigidos en failed por Sub LOB (2026-11-25): el Sub LOB 13 tiene que tener FX13 en el campo Work. El resto usa OWNERS_ALLOWED.
@@ -676,6 +678,11 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
+                if assignee in listado and team not in EQUIPOS_TR:
+                    motivo = f"assignee del listado con equipo '{team}' (no es Tr)"
+                    log.warning(f"{VIOLETA}JPV %s: %s. Va al reporte de copias.{RESET}", jpv, motivo)
+                    results.append([row_no, assignee, jpv, "COPIA", motivo])
+                    continue
                 if mediodia and team == "FX ChaseTr" and case_type.casefold().strip() in TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA:
                     motivo = (f"no se reasigna: FX ChaseTr con tipo '{case_type}' en la corrida de mediodía "
                               f"(solo se reasignan los casos sin ese tipo)")
@@ -697,7 +704,7 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                 copias_otro = tuple(c for c in COPIAS_TODAS if c not in copias) if copias else ()
             try:
                 # Solo para el grupo Tr (FX ChaseTr, AUTOCV, iFX): assignee del listado + copia de Retail = no se asigna.
-                en_listado = (not failed) and assignee in listado and team in ("FX ChaseTr", "AUTOCV", "iFX")
+                en_listado = (not failed) and assignee in listado and team in EQUIPOS_TR
                 process_row(page, assignee, jpv, case_type, owners, copias, copias_otro, solo_owner_y_copia, en_listado)
                 log.info(f"{GREEN}OK - JPV %s asignado a %s{RESET}", jpv, assignee)
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
