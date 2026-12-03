@@ -442,7 +442,8 @@ def leer_panel_estable(page: Page) -> str:
 
 
 def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tuple = OWNERS_ALLOWED,
-                copias=None, copias_otro: tuple = (), solo_owner_y_copia: bool = False) -> None:
+                copias=None, copias_otro: tuple = (), solo_owner_y_copia: bool = False,
+                en_listado: bool = False) -> None:
     CRONO.reiniciar()
     paso = CRONO.marcar("buscar JPV")
     try:
@@ -476,25 +477,26 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             raise SkipRow(f"no se reasigna. Campo work dice {OWNER_NO_REASIGNAR}")
         if not any(contiene_valor(owner, o) for o in owners):
             raise SkipRow(f"no se reasigna: el campo Work no dice {' ni '.join(owners)}")
-        if copias is not None or solo_owner_y_copia:
-            # Copias en FXPM Txn. Equipos con copia: vacía = se asigna; copia del otro equipo, o texto sin copia de la lista = no se asigna.
-            # Prior Cases (solo_owner_y_copia): solo se bloquea si la copia es de Retail (copias_otro = COPIAS_RETAIL).
+        if copias is not None or solo_owner_y_copia or en_listado:
+            # Copias en FXPM Txn. Vacía o copia propia = se asigna. Copia del otro equipo = no se asigna.
+            # Assignee del listado (cualquier corrida): si hay copia de Retail (CIG/CAW), no se asigna.
             paso = CRONO.marcar("pestaña FXPM Txn")
             find_frame_with(page, FXPM_TAB).locator(FXPM_TAB).click()
             page.wait_for_timeout(STEP_PAUSE_MS)
             texto_fxpm = leer_panel_estable(page)
             encontradas = [c for c in (copias or ()) + copias_otro if contiene_copia(texto_fxpm, c)]
             log.info("JPV %s: copias en FXPM Txn: %s", jpv, ", ".join(encontradas) if encontradas else "ninguna")
-            if copias is not None:
-                if texto_fxpm.strip():
-                    otra = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
-                    if otra:
-                        raise CopiaNoAsignada(f"pertenece a otro equipo (copia {otra} en FXPM Txn)")
-                    # Sin copia o con copia propia: se asigna (siempre que Work esté OK).
-            else:
-                retail = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
+            if copias is not None and texto_fxpm.strip():
+                otra = next((c for c in copias_otro if contiene_copia(texto_fxpm, c)), None)
+                if otra:
+                    raise CopiaNoAsignada(f"pertenece a otro equipo (copia {otra} en FXPM Txn)")
+            if solo_owner_y_copia or en_listado:
+                retail = next((c for c in COPIAS_RETAIL if contiene_copia(texto_fxpm, c)), None)
                 if retail:
-                    raise CopiaNoAsignada(f"pertenece a Retail (copia {retail} en FXPM Txn)")
+                    motivo = f"pertenece a Retail (copia {retail} en FXPM Txn)"
+                    if en_listado and not solo_owner_y_copia:
+                        motivo += ", assignee del listado"
+                    raise CopiaNoAsignada(motivo)
         if menu_option_visible(pega, REOPEN_BUTTON):
             raise SkipRow("tiene el botón Reopen: no se reasigna")
 
@@ -639,6 +641,7 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
 
 def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: bool = False, mediodia: bool = False) -> None:
     """Abre un navegador, hace el login y procesa las filas. Va agregando a results."""
+    listado = set() if failed else cargar_listado()
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=["--start-maximized"])
         page = browser.new_page(no_viewport=True)
@@ -693,7 +696,9 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                 copias = COPIAS_POR_EQUIPO.get(team)  # None para los equipos sin copia (AUTOCV, iFX)
                 copias_otro = tuple(c for c in COPIAS_TODAS if c not in copias) if copias else ()
             try:
-                process_row(page, assignee, jpv, case_type, owners, copias, copias_otro, solo_owner_y_copia)
+                # Solo para el grupo Tr (FX ChaseTr, AUTOCV, iFX): assignee del listado + copia de Retail = no se asigna.
+                en_listado = (not failed) and assignee in listado and team in ("FX ChaseTr", "AUTOCV", "iFX")
+                process_row(page, assignee, jpv, case_type, owners, copias, copias_otro, solo_owner_y_copia, en_listado)
                 log.info(f"{GREEN}OK - JPV %s asignado a %s{RESET}", jpv, assignee)
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
                 results.append([row_no, assignee, jpv, "OK", ""])
