@@ -127,6 +127,11 @@ FAILED_FILE_MARK = "failed"
 ARCHIVO_TODOS_LOS_TIPOS = "distribution.xlsx"
 # Corrida de mediodía (2026-12-03): FX ChaseTr con estos tipos de caso no se reasigna. Comparación sin distinguir mayúsculas.
 TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA = ("miscellaneous", "ofac", "unable to apply credit")
+
+
+def normalizar_tipo(texto: str) -> str:
+    """Tipo de caso normalizado: espacios internos colapsados (incluye no separables), sin mayúsculas ni bordes."""
+    return re.sub(r"\s+", " ", texto.replace("\u00a0", " ")).strip().casefold()
 # Grupo Tr (2026-12-03): los assignees del listado solo se asignan si el equipo (columna C) es de este grupo.
 EQUIPOS_TR = ("FX ChaseTr", "AUTOCV", "iFX")
 COL_SUB_LOB = "E"          # solo en failed: columna con el Sub LOB
@@ -683,7 +688,12 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     log.warning(f"{VIOLETA}JPV %s: %s. Va al reporte de copias.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "COPIA", motivo])
                     continue
-                if mediodia and team == "FX ChaseTr" and case_type.casefold().strip() in TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA:
+                tipo_normalizado = normalizar_tipo(case_type)
+                if mediodia and team == "FX ChaseTr" and any(t in tipo_normalizado for t in ("miscellaneous", "ofac", "unable")) \
+                        and tipo_normalizado not in TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA:
+                    # Aviso: el tipo se parece a uno bloqueado pero no coincide exacto. Se revisa el valor en el Excel.
+                    log.warning("JPV %s: tipo de caso '%s' no coincide exacto con los bloqueados. Se procesa.", jpv, case_type)
+                if mediodia and team == "FX ChaseTr" and tipo_normalizado in TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA:
                     motivo = (f"no se reasigna: FX ChaseTr con tipo '{case_type}' en la corrida de mediodía "
                               f"(solo se reasignan los casos sin ese tipo)")
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
