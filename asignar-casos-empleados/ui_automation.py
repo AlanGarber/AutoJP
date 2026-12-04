@@ -484,6 +484,9 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             raise SkipRow(f"no se reasigna. Campo work dice {OWNER_NO_REASIGNAR}")
         if not any(contiene_valor(owner, o) for o in owners):
             raise SkipRow(f"no se reasigna: el campo Work no dice {' ni '.join(owners)}")
+        if en_listado and contiene_valor(owner, "FX13"):
+            # Assignee del listado en el grupo Tr, y el case owner es FX13 (2026-12-04, pedido por Alan).
+            raise CopiaNoAsignada("assignee del listado y case owner FX13: no se reasigna")
         if copias is not None or solo_owner_y_copia or en_listado:
             # Copias en FXPM Txn. Vacía o copia propia = se asigna. Copia del otro equipo = no se asigna.
             # Assignee del listado (cualquier corrida): si hay copia de Retail (CIG/CAW), no se asigna.
