@@ -105,6 +105,7 @@ Dos formatos, elegidos con `python ui_automation.py anterior` o `nuevo` (2026-12
 - `Corp&FI` → work queue `WDPCTSTWRKFX12` (en los dos formatos).
 - Formato anterior: `Retail` → `WDPCTSRWRKFX13`. Formato nuevo: `FX Retail` → `WDPCTSRWRKFX13` (2026-12-02).
 - `Unknown` (o cualquier otro valor de A) no tiene work queue: la fila se omite.
+- Nota en la basket (2026-12-04): después de asignar el caso a su basket, se agrega una nota. El texto sale de la columna D. Si D está vacía, sale de la columna E. Las dos columnas son excluyentes: nunca se combinan. En `DRY_RUN` no se agrega nota, porque no hay Submit. Si D y E están vacías, se omite la nota y el detalle de la fila lo dice. Orden confirmado en la app (2026-12-04): Actions > Reassign > basket correspondiente > Submit > Add > Attach a note > Subject (con D o E) > Note > Submit > Close. Pendiente: confirmar si la regla es igual en los dos formatos y qué texto va en Note. Por ahora el texto de Note es fijo (`Test`, de prueba).
 - Work queue FX13 (2026-11-18): el value correcto es `WDPCTSRWRKFX13` (con `SR`, no `ST`). Lo confirmó Alan en la app. FX12 sigue siendo `WDPCTSTWRKFX12`.
 - **Caso especial (en pausa desde 2026-11-18):** si A es `To check` **y** B es `FX Retail Inv` a la vez, iría a `WDPCTSRWRKFX13`. Mientras esté en pausa (`FORMATOS["anterior"]["caso_especial_activo"] = False`), esas filas se omiten. Solo existe en el formato anterior. Si solo se cumple una de las dos, la fila se omite.
 - El caso solo se reasigna si su case owner es exactamente `FX1213`. Hoy la validación busca ese valor como palabra completa dentro del panel Work; falta pasarla a igualdad exacta con el locator del campo **Case owner**.
@@ -127,6 +128,7 @@ Estados: `SIMULADO` (DRY_RUN), `OK`, `ERROR`, `OMITIDA` (owner distinto de `FX12
 - `FORMATOS["anterior"]["caso_especial_activo"] = False`: pausa del caso "To check" (formato anterior). Decidido el 2026-11-18 para testear.
 - Ventana maximizada (2026-11-18): con el navegador en tamaño chico no aparece el dropdown **View Queue for**. Por eso el script abre el navegador maximizado (`MAXIMIZAR_VENTANA = True`).
 - Grilla de la basket (2026-11-18): tiene muchos JPV y hay que bajar para verlos. El scroll se hace por JavaScript sobre los contenedores con scroll, no con la rueda del mouse (la rueda no llegaba a la grilla). Desde 2026-11-18 recorre la grilla desde arriba en pasos chicos y revisa después de cada paso hasta el final; se probó sobre una grilla de prueba local. El click va sobre el link visible del JPV (no sobre el elemento número 2, que puede no ser el visible). El script busca bajando y, si no aparece, desde el inicio. La basket se maximiza por CDP (`Browser.setWindowBounds`). Pendiente de verificar contra Pega.
+- Multiinstancias (2026-12-02): igual que en la A, `INSTANCIAS = 2` (`--instancias N`). Cada ventana de Edge hace su propio login y procesa un tramo contiguo del XLSX. Las instancias hijas esperan el menú de Pega en vez de pedir Enter en la terminal. Pendiente: confirmar en la VDI que PRPC acepta dos sesiones del mismo operador.
 - Instrucciones (2026-11-19): `INSTRUCCIONES.MD` cubre las dos automatizaciones, cada una en su sección. La B (reasignar-casos-pega-lob) tiene instrucciones de uso diario, separadas de la A.
 - Excel (2026-11-19): el XLSX se lee directo de la carpeta de red del equipo, sin copiarlo a la carpeta del script. Desde 2026-12-02 las rutas van en `XLSX_RUTAS` de `config_local.py` (una por formato) y no se suben al repo. `anterior` y `nuevo` eligen archivo y formato; con una ruta, se usa `--formato` (por defecto, `FORMATO_DEFAULT`). Sin argumento, se usa `XLSX_RUTA`.
 - Actions (2026-11-23): en la automatización B, si Reassign no está en el menú, primero se prueba **MessageAttached** (Reassign dentro), y después **Perform research**. Mismo orden que en la A, pedido por Alan. Finalizar sigue igual: Submit y Close.
@@ -221,6 +223,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 - Confirmar los selectores `PLACEHOLDER` contra la app real.
 - Caso especial "To check" en pausa (`FORMATOS["anterior"]["caso_especial_activo"] = False`). Antes de reactivarlo, confirmar que TSFX13 = `WDPCTSRWRKFX13` y si la validación de owner aplica también a ese caso.
 - Validar selectores y el campo Case owner en la VDI, con casos de prueba controlados (DRY_RUN ya está en `False`).
+- Flujo de nota (2026-12-04): implementar el orden confirmado y la lectura de la columna D o E. Definir el texto de Note.
 
 ### mails-sin-responder
 - Completar `$Equipo` con los correos de quienes responden desde las casillas. Para copiarlos, abrir un mail de cada persona y tomar la dirección del campo "De" (no el nombre).
