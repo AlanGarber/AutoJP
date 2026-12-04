@@ -190,6 +190,11 @@ El script toma el Excel de la carpeta de red que corresponde a cada comando, con
 3. Cuando veas Pega, volvé a la terminal y apretá Enter.
 4. El script abre la basket solo.
 
+Por defecto el script abre **dos ventanas** de Edge, una detrás de otra, para ir más rápido. En cada una:
+- Completá usuario, contraseña y MFA. No hace falta tocar la terminal.
+- Cuando aparezca Pega, el script sigue solo con esa ventana.
+- Entre una ventana y la siguiente hay unos 15 segundos. Si no llegás a completar el login en una, esperá a que se abra la otra.
+
 ### Paso 4: Esperar
 
 - No toques el mouse ni el teclado mientras corre. El script trabaja solo.

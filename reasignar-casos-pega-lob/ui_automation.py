@@ -18,10 +18,15 @@ Uso:
     python ui_automation.py nuevo               (usa XLSX_RUTAS["nuevo"] y el formato nuevo)
     python ui_automation.py ruta.xlsx --formato nuevo   (un archivo cualquiera, con el formato indicado)
     python ui_automation.py                     (usa XLSX_RUTA y FORMATO_DEFAULT)
+    python ui_automation.py nuevo --instancias 3  (3 ventanas en paralelo, en vez de INSTANCIAS)
     python ui_automation.py --buscar JPV-XXXX   (prueba: solo busca el JPV, no reasigna)
 
 Por defecto corre con DRY_RUN = False (reasigna de verdad). Genera resultados.csv y una captura (error_fila_N.png)
 por cada fila que falle.
+
+Multiinstancias: con INSTANCIAS > 1 (o --instancias N) abre una ventana de Edge por instancia. Cada una procesa
+un tramo contiguo de filas, y al final los resultados se unen en resultados.csv. Cada ventana hace su propio login
+SSO y MFA, con una pausa entre arranques (ESPERA_ENTRE_INSTANCIAS_MS). Si AUTO_ABRIR_BASKET es False, corre con 1.
 """
 
 import argparse
@@ -29,6 +34,7 @@ import csv
 import logging
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -84,6 +90,7 @@ FORMATOS = {
 }
 FORMATO_DEFAULT = "anterior"   # formato si no se indica (cuando se pasa una ruta sin --formato, o sin argumentos)
 COL_LOB = "A"                  # columna "Comments": LOB, en los dos formatos
+NOTA_COLUMNAS = ("D", "E")    # texto de la nota (Subject): D; si D está vacía, E. Nunca se combinan
 XLSX_SHEET = None              # None = primera hoja; o el nombre de la hoja, por ejemplo "Hoja1"
 XLSX_HAS_HEADER = True         # True: la primera fila es encabezado y se saltea
 # Caso especial (formato anterior): se cumplen las dos condiciones a la vez (A y B) -> work queue destino.
@@ -113,6 +120,11 @@ WORK_QUEUE_SELECTOR = 'internal:label="Work Queue"i'              # dropdown de 
 SUBMIT_BUTTON = "role=button[name='Submit'] >> visible=true"
 CLOSE_BUTTON = "role=button[name='Close'] >> visible=true"
 DISCARD_BUTTON = "role=button[name='Discard'] >> visible=true"    # confirma el descarte en DRY_RUN
+NOTA_ADD_LINK = "role=link[name='Add'] >> visible=true"             # Add: abre el menú de notas
+NOTA_ATTACH_OPTION = "role=menuitem[name='Attach A Note'] >> visible=true"
+NOTA_SUBJECT = "role=textbox[name='Subject*'] >> visible=true"      # Subject: texto de la columna D o E
+NOTA_BODY = "role=textbox[name='Note*'] >> visible=true"            # Note
+NOTA_TEXTO_FIJO = "Test"      # texto del campo Note. Por ahora fijo, de prueba; cambiar cuando se defina
 PEGA_TIMEOUT_MS = 15000        # cuánto buscar un elemento dentro de los iframes de Pega
 
 # --- Login ---
@@ -150,6 +162,9 @@ ANTERIOR_PAGINA_SELECTORES = (  # botón "página anterior", para volver a la p�
 STEP_PAUSE_MS = 500            # pausa breve entre pasos
 PAUSE_BETWEEN_ROWS_MS = 1500   # pausa entre una fila y la siguiente
 SALIDA_CSV = "resultados.csv"
+INSTANCIAS = 2                       # ventanas de Edge en paralelo (se puede cambiar con --instancias N)
+ESPERA_ENTRE_INSTANCIAS_MS = 15000   # pausa entre el arranque de cada ventana (evita que dos logins SSO se pisen)
+LOGIN_TIMEOUT_MS = 300000            # tiempo para completar usuario, contraseña y MFA en una instancia hija
 
 # Colores para la terminal: verde = OK, amarillo = simulado u omitido, rojo = error
 RED = "\033[91m"
@@ -501,10 +516,20 @@ def destino_para(lob: str, col_b: str, formato: dict):
     return None
 
 
-def read_rows(path: Path, formato: dict):
-    """Devuelve [(nro_fila, lob, col_b, jpv)] para cada fila del XLSX que tenga algún dato.
+def texto_de_nota(row) -> str:
+    """Texto de la nota: la primera columna de NOTA_COLUMNAS que tenga algo (D, y si D está vacía, E)."""
+    for letra in NOTA_COLUMNAS:
+        idx = column_index_from_string(letra) - 1
+        valor = to_text(row[idx]) if idx < len(row) else ""
+        if valor:
+            return valor
+    return ""
 
-    col_b queda vacía si el formato no usa la columna B.
+
+def read_rows(path: Path, formato: dict):
+    """Devuelve [(nro_fila, lob, col_b, jpv, nota)] para cada fila del XLSX que tenga algún dato.
+
+    col_b queda vacía si el formato no usa la columna B. nota sale de NOTA_COLUMNAS.
     """
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -518,8 +543,9 @@ def read_rows(path: Path, formato: dict):
             lob = to_text(row[idx_lob]) if idx_lob < len(row) else ""
             col_b = to_text(row[idx_b]) if idx_b is not None and idx_b < len(row) else ""
             jpv = to_text(row[idx_jpv]) if idx_jpv < len(row) else ""
+            nota = texto_de_nota(row)
             if lob or col_b or jpv:
-                rows.append((nro, lob, col_b, jpv))
+                rows.append((nro, lob, col_b, jpv, nota))
         return rows
     finally:
         wb.close()
@@ -565,7 +591,18 @@ def clic(page: Page, selector: str, paso: str) -> None:
     page.wait_for_timeout(STEP_PAUSE_MS)
 
 
-def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_run: bool):
+def escribir(page: Page, selector: str, texto: str, paso: str) -> None:
+    """Hace click en el campo dentro del iframe de Pega y escribe el texto."""
+    frame = buscar_frame(page, selector, PEGA_TIMEOUT_MS)
+    if frame is None:
+        raise RuntimeError(f"no apareció {paso}")
+    campo = frame.locator(selector)
+    campo.click()
+    campo.fill(texto)
+    page.wait_for_timeout(STEP_PAUSE_MS)
+
+
+def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_run: bool, nota: str):
     """Procesa una fila. Devuelve (estado, detalle). Lanza SkipRow si la fila no corresponde."""
     # 1. Abrir el caso desde la basket: se carga en la ventana principal
     basket.bring_to_front()
@@ -624,14 +661,24 @@ def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_ru
         ) from error
     main_page.wait_for_timeout(STEP_PAUSE_MS)
 
-    # 5. Guardar y cerrar (o descartar en DRY_RUN)
+    # 5. Guardar y cerrar (o descartar en DRY_RUN). En DRY_RUN no hay Submit, así que no se agrega nota.
     if dry_run:
         clic(main_page, CLOSE_BUTTON, "botón Close")
         clic(main_page, DISCARD_BUTTON, "botón Discard")
         return "SIMULADO", f"Destino {destino}"
     clic(main_page, SUBMIT_BUTTON, "botón Submit")
+    if not nota:
+        clic(main_page, CLOSE_BUTTON, "botón Close")
+        return "OK", f"Reasignado a {destino} (sin nota: columnas D y E vacías)"
+
+    # 6. Nota: Add > Attach a note > Subject (texto de D o E) > Note > Submit > Close
+    clic(main_page, NOTA_ADD_LINK, "link Add")
+    clic(main_page, NOTA_ATTACH_OPTION, "opción Attach A Note")
+    escribir(main_page, NOTA_SUBJECT, nota, "campo Subject de la nota")
+    escribir(main_page, NOTA_BODY, NOTA_TEXTO_FIJO, "campo Note")
+    clic(main_page, SUBMIT_BUTTON, "botón Submit de la nota")
     clic(main_page, CLOSE_BUTTON, "botón Close")
-    return "OK", f"Reasignado a {destino}"
+    return "OK", f"Reasignado a {destino} con nota"
 
 
 def imprimir(fila, lob, jpv, estado, detalle):
@@ -639,8 +686,11 @@ def imprimir(fila, lob, jpv, estado, detalle):
     print(f"{color}{estado} - fila {fila}: JPV {jpv} (LOB {lob}) {detalle}{RESET}")
 
 
-def abrir_sesion(p):
-    """Abre el navegador, hace el login y deja lista la basket. Devuelve (browser, main_page, basket)."""
+def abrir_sesion(p, instancia_hija: bool = False):
+    """Abre el navegador, hace el login y deja lista la basket. Devuelve (browser, main_page, basket).
+
+    En una instancia hija no hay terminal para el Enter: espera a que aparezca el menú de Pega.
+    """
     args = ["--start-maximized"] if MAXIMIZAR_VENTANA else []
     browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=args)
     # no_viewport: la página usa el tamaño real de la ventana, así que queda maximizada
@@ -651,7 +701,12 @@ def abrir_sesion(p):
         login_sso(main_page)
 
     if AUTO_ABRIR_BASKET:
-        input("Completá usuario, contraseña y MFA. Cuando se vea Pega, presioná Enter acá... ")
+        if instancia_hija:
+            log.info("Completá usuario, contraseña y MFA en la ventana de esta instancia. El script sigue solo cuando aparezca Pega.")
+            main_page.get_by_role("menuitem", name=re.compile(BASKET_MENU_ITEM_NAME)).wait_for(
+                state="visible", timeout=LOGIN_TIMEOUT_MS)
+        else:
+            input("Completá usuario, contraseña y MFA. Cuando se vea Pega, presioná Enter acá... ")
         basket = abrir_basket(main_page)
     else:
         input("Completá usuario, contraseña y MFA, abrí la basket desde 'View Queue for' (popup) y después presioná Enter acá... ")
@@ -687,6 +742,117 @@ def resolver_xlsx(archivo, formato_pedido):
     return (Path(XLSX_RUTA) if XLSX_RUTA else None), formato
 
 
+def procesar_filas(rows: list, formato: dict, resultados: list, instancia_hija: bool = False) -> None:
+    """Abre un navegador, hace el login y reasigna las filas. Agrega cada resultado a `resultados`."""
+    with sync_playwright() as p:
+        browser, main_page, basket = abrir_sesion(p, instancia_hija)
+        try:
+            for idx, (nro, lob, col_b, jpv, nota) in enumerate(rows):
+                if basket.is_closed():
+                    log.error("La basket se cerró. Se marcan las filas restantes como NO PROCESADA.")
+                    for nro_r, lob_r, col_b_r, jpv_r, _nota in rows[idx:]:
+                        resultados.append((nro_r, lob_r, jpv_r, "", "NO PROCESADA", "La basket se cerró"))
+                    break
+
+                destino = destino_para(lob, col_b, formato)
+                if not jpv:
+                    resultados.append((nro, lob, jpv, "", "OMITIDA", "JPV vacío"))
+                    imprimir(nro, lob, jpv, "OMITIDA", "JPV vacío")
+                    continue
+                if destino is None:
+                    detalle = f"sin work queue: A='{lob}', B='{col_b}'"
+                    resultados.append((nro, lob, jpv, "", "OMITIDA", detalle))
+                    imprimir(nro, lob, jpv, "OMITIDA", detalle)
+                    continue
+
+                try:
+                    estado, detalle = reasignar_fila(main_page, basket, jpv, destino, DRY_RUN, nota)
+                except SkipRow as e:
+                    estado, detalle = "OMITIDA", str(e)
+                except Exception as e:
+                    estado, detalle = "ERROR", str(e).splitlines()[0][:200]
+                    try:
+                        main_page.screenshot(path=f"error_fila_{nro}.png")
+                    except Exception:
+                        pass
+
+                resultados.append((nro, lob, jpv, destino, estado, detalle))
+                imprimir(nro, lob, jpv, estado, detalle)
+                main_page.wait_for_timeout(PAUSE_BETWEEN_ROWS_MS)
+        finally:
+            browser.close()
+
+
+def guardar_resultados(resultados: list, destino: Path) -> None:
+    """Escribe el CSV de resultados. Se llama también si la corrida se corta a mitad."""
+    with destino.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["fila_excel", "LOB", "JPV", "work_queue_destino", "estado", "detalle"])
+        w.writerows(resultados)
+
+
+def mostrar_resumen(resultados: list) -> None:
+    total = {}
+    for r in resultados:
+        total[r[4]] = total.get(r[4], 0) + 1
+    log.info("Resumen: %s. Detalle en %s", total, SALIDA_CSV)
+
+
+def tramo_de_filas(rows: list, parte: int, instancias: int) -> list:
+    """Parte contigua número `parte` (1 a instancias) de las filas. Todas las instancias calculan lo mismo."""
+    n = len(rows)
+    return rows[(parte - 1) * n // instancias: parte * n // instancias]
+
+
+def unir_resultados(lanzadas: list) -> None:
+    """Junta los resultados_parteK.csv en resultados.csv y muestra el resumen."""
+    filas, faltan = [], []
+    for k in lanzadas:
+        parte = Path(f"resultados_parte{k}.csv")
+        if not parte.exists():
+            faltan.append(k)
+            continue
+        with parte.open(newline="", encoding="utf-8-sig") as f:
+            lector = csv.reader(f)
+            next(lector, None)  # encabezado
+            filas.extend(tuple(fila) for fila in lector if fila)
+        parte.unlink()
+    if faltan:
+        log.error(f"{RED}Faltan los resultados de la(s) instancia(s): %s{RESET}", ", ".join(map(str, faltan)))
+    guardar_resultados(filas, Path(SALIDA_CSV))
+    mostrar_resumen(filas)
+
+
+def lanzar_instancias(ruta: Path, formato_nombre: str, rows: list, instancias: int) -> None:
+    """Lanza una instancia del script por cada tramo, con una pausa entre arranques, y después une los resultados."""
+    script = Path(__file__).resolve()
+    procesos, lanzadas = [], []
+    try:
+        for k in range(1, instancias + 1):
+            tramo = tramo_de_filas(rows, k, instancias)
+            if not tramo:
+                continue
+            if lanzadas:
+                time.sleep(ESPERA_ENTRE_INSTANCIAS_MS / 1000)
+            log.info("Lanzando instancia %d de %d: %d filas (de la fila %s a la %s)",
+                     k, instancias, len(tramo), tramo[0][0], tramo[-1][0])
+            procesos.append(subprocess.Popen([
+                sys.executable, str(script), str(ruta), "--formato", formato_nombre,
+                "--parte", str(k), "--instancias", str(instancias),
+            ]))
+            lanzadas.append(k)
+        for proceso in procesos:
+            proceso.wait()
+    except KeyboardInterrupt:
+        log.error(f"{RED}Interrumpido. Se cierran las instancias.{RESET}")
+        for proceso in procesos:
+            proceso.terminate()
+        for proceso in procesos:
+            proceso.wait()
+    finally:
+        unir_resultados(lanzadas)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Reasigna casos de Pega a la work queue según la LOB, desde un XLSX.")
     parser.add_argument("archivo", nargs="?",
@@ -695,11 +861,16 @@ def main():
                         help="formato del XLSX cuando se pasa una ruta (si no, FORMATO_DEFAULT)")
     parser.add_argument("--buscar", metavar="JPV",
                         help="prueba: solo busca el JPV en la basket, no reasigna nada")
+    parser.add_argument("--instancias", type=int, default=INSTANCIAS,
+                        help=f"ventanas de Edge en paralelo (por defecto {INSTANCIAS})")
+    parser.add_argument("--parte", type=int, help="uso interno: número de la instancia hija")
     args = parser.parse_args()
 
     if args.buscar:
         buscar_solo(args.buscar)
         return
+    if args.instancias < 1:
+        sys.exit("--instancias tiene que ser 1 o más")
 
     inicio = time.monotonic()
     ruta, formato_nombre = resolver_xlsx(args.archivo, args.formato)
@@ -714,56 +885,38 @@ def main():
 
     rows = read_rows(ruta, formato)
     log.info("Formato: %s. Filas a procesar: %d (DRY_RUN=%s)", formato_nombre, len(rows), DRY_RUN)
-    # Se valida antes de abrir el navegador: el caso especial necesita que A y B coincidan.
-    resultados = []
+    if not rows:
+        return
 
-    with sync_playwright() as p:
-        browser, main_page, basket = abrir_sesion(p)
+    if args.parte:  # instancia hija: procesa su tramo y deja su propio CSV
+        for handler in logging.getLogger().handlers:
+            handler.setFormatter(logging.Formatter(f"%(asctime)s  %(levelname)-7s [parte {args.parte}] %(message)s"))
+        tramo = tramo_de_filas(rows, args.parte, args.instancias)
+        if not tramo:
+            return
+        resultados = []
+        try:
+            procesar_filas(tramo, formato, resultados, instancia_hija=True)
+        finally:
+            guardar_resultados(resultados, Path(f"resultados_parte{args.parte}.csv"))
+        return
 
-        for idx, (nro, lob, col_b, jpv) in enumerate(rows):
-            if basket.is_closed():
-                log.error("La basket se cerró. Se marcan las filas restantes como NO PROCESADA.")
-                for nro_r, lob_r, col_b_r, jpv_r in rows[idx:]:
-                    resultados.append((nro_r, lob_r, jpv_r, "", "NO PROCESADA", "La basket se cerró"))
-                break
+    instancias = args.instancias
+    if instancias > 1 and not AUTO_ABRIR_BASKET:
+        log.warning("AUTO_ABRIR_BASKET es False: la basket se abre a mano, así que se corre con 1 instancia.")
+        instancias = 1
+    instancias = min(instancias, len(rows))
 
-            destino = destino_para(lob, col_b, formato)
-            if not jpv:
-                resultados.append((nro, lob, jpv, "", "OMITIDA", "JPV vacío"))
-                imprimir(nro, lob, jpv, "OMITIDA", "JPV vacío")
-                continue
-            if destino is None:
-                detalle = f"sin work queue: A='{lob}', B='{col_b}'"
-                resultados.append((nro, lob, jpv, "", "OMITIDA", detalle))
-                imprimir(nro, lob, jpv, "OMITIDA", detalle)
-                continue
-
-            try:
-                estado, detalle = reasignar_fila(main_page, basket, jpv, destino, DRY_RUN)
-            except SkipRow as e:
-                estado, detalle = "OMITIDA", str(e)
-            except Exception as e:
-                estado, detalle = "ERROR", str(e).splitlines()[0][:200]
-                try:
-                    main_page.screenshot(path=f"error_fila_{nro}.png")
-                except Exception:
-                    pass
-
-            resultados.append((nro, lob, jpv, destino, estado, detalle))
-            imprimir(nro, lob, jpv, estado, detalle)
-            main_page.wait_for_timeout(PAUSE_BETWEEN_ROWS_MS)
-
-        browser.close()
-
-    with open(SALIDA_CSV, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f)
-        w.writerow(["fila_excel", "LOB", "JPV", "work_queue_destino", "estado", "detalle"])
-        w.writerows(resultados)
-
-    total = {}
-    for r in resultados:
-        total[r[4]] = total.get(r[4], 0) + 1
-    log.info("Resumen: %s. Detalle en %s", total, SALIDA_CSV)
+    if instancias == 1:
+        resultados = []
+        try:
+            procesar_filas(rows, formato, resultados)
+        finally:
+            guardar_resultados(resultados, Path(SALIDA_CSV))
+            mostrar_resumen(resultados)
+    else:
+        log.info("Multiinstancias: %d ventanas de Edge en paralelo", instancias)
+        lanzar_instancias(ruta, formato_nombre, rows, instancias)
 
     horas, resto = divmod(int(round(time.monotonic() - inicio)), 3600)
     minutos, segundos = divmod(resto, 60)

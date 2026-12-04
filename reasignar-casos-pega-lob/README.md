@@ -63,6 +63,9 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 - `DRY_RUN`: `True` simula. `False` reasigna de verdad.
 - Prueba sin reasignar: `python ui_automation.py --buscar JPV-XXXX` hace login, abre la basket, busca el JPV en todas las páginas e informa la página. No hace clic en el caso ni reasigna nada.
 - `ZOOM_BASKET`: zoom de la basket (0.5 = 50%). El script lo aplica solo, para ver más filas. `None` para no aplicar.
+- `INSTANCIAS`: cantidad de ventanas de Edge en paralelo (por defecto `2`). Cada una procesa un tramo contiguo del XLSX y tiene su propio login. Cambiarlo a mano con `--instancias N`. Con `AUTO_ABRIR_BASKET = False` se usa 1.
+- `ESPERA_ENTRE_INSTANCIAS_MS`: pausa entre el arranque de una ventana y la siguiente (por defecto 15 s), para que los logins SSO no se pisen.
+- `LOGIN_TIMEOUT_MS`: tiempo que cada ventana espera para que completes usuario, contraseña y MFA.
 - `BROWSER_CHANNEL`: `"msedge"`, `"chrome"` o `None`.
 
 ## 4. Preparar el XLSX
@@ -96,6 +99,8 @@ python ui_automation.py nuevo
 ```
 
 `anterior` y `nuevo` usan la ruta de `XLSX_RUTAS` y el formato correspondiente. Para un archivo cualquiera: `python ui_automation.py ruta.xlsx --formato nuevo`. Sin argumentos, usa `XLSX_RUTA` con `FORMATO_DEFAULT`.
+
+Con varias instancias, cada ventana pide su propio login. Completá usuario, contraseña y MFA en cada una: el script las abre con 15 s de diferencia y no necesita la terminal para seguir. Al final, `resultados.csv` une los resultados de todas. Si una instancia falla, lo avisa en la terminal y quedan sus archivos `resultados_parteK.csv`.
 
 1. Se abre el navegador en Pega y el script hace los clicks de SSO (**Login with SSO** y **JPMorgan Chase (Default)**). Con `AUTO_SSO_CLICKS = False` los hacés a mano.
 2. Completá usuario, contraseña y MFA en el navegador. Cuando se vea Pega, volvé a la terminal y presioná Enter.
