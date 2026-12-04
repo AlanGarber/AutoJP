@@ -59,6 +59,7 @@ Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assi
      - `FX Retail Inv`: si aparece una copia de Tr (`SWW`, `ATS`, `PAW`, `FDW`, `WLT`, `PDC`, `GAX`, `IFX`), no se asigna. Va al reporte de copias.
      - Tr (`FX ChaseTr`, `AUTOCV`, `iFX`): si aparece `CIG` o `CAW`, no se asigna. Va al reporte de copias.
      - Copia propia del equipo: se asigna.
+     - Todas las corridas, grupo Tr (2026-12-04, pedido por Alan): si el assignee está en el listado y el campo Work dice `FX13`, no se reasigna. Va al reporte de copias en violeta.
      - Todas las corridas, Cases Distribution (2026-12-03, pedido por Alan): si el assignee está en `listado_nombres.txt` y el equipo (columna C) no es `FX ChaseTr`, `AUTOCV` ni `iFX`, no se asigna. Va al reporte de copias en violeta. No aplica a Prior Cases. Los assignees del listado son todos del grupo Tr.
      - Todas las corridas (2026-12-03, pedido por Alan), solo para el grupo Tr (`FX ChaseTr`, `AUTOCV`, `iFX`): si el assignee está en `listado_nombres.txt` y la pestaña tiene una copia de Retail (`CIG` o `CAW`), no se asigna. Va al reporte de copias en violeta, con motivo "pertenece a Retail". Vacía se asigna. Las filas de `FX Retail Inv` con `CIG`/`CAW` se asignan. El listado es obligatorio en todas las corridas.
      - El reporte de copias sale al final del run, en una tabla aparte de los errores (estado `COPIA` en `resultados.csv`), en color violeta, con el motivo "pertenece a otro equipo". Pendiente: verificar en la VDI que el texto del panel `FXPM Txn` se lee bien.
