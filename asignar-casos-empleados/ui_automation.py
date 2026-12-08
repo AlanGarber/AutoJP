@@ -580,16 +580,16 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             if alternativa is None:
                 raise TimeoutError("ninguna alternativa del menú Actions se pudo clickear")
             nombre, sel = alternativa
-            paso = CRONO.marcar(nombre)
-            pega.locator(sel).click()
-            page.wait_for_timeout(STEP_PAUSE_MS)
-            # El submenú puede abrirse con hover y no con click (o cerrarse al clickear): si Reassign no aparece,
-            # se pasa el mouse por encima de la alternativa y se espera de nuevo.
+            # El submenú se abre con hover. Primero se pasa el mouse: clickear la alternativa puede cerrar el menú
+            # y dejar Reassign sin aparecer (2026-12-08). Si con hover no aparece, se clickea como respaldo.
+            paso = CRONO.marcar(f"{nombre} (hover)")
+            pega.locator(sel).hover(timeout=MENU_CHECK_MS * 2)
             if not menu_option_visible(pega, REASSIGN_OPTION, timeout_ms=MENU_CHECK_MS * 2):
-                paso = CRONO.marcar(f"{nombre} (hover)")
-                pega.locator(sel).hover(timeout=MENU_CHECK_MS * 2)
+                paso = CRONO.marcar(f"{nombre} (click)")
+                pega.locator(sel).click()
+                page.wait_for_timeout(STEP_PAUSE_MS)
                 if not menu_option_visible(pega, REASSIGN_OPTION, timeout_ms=MENU_CHECK_MS * 2):
-                    raise TimeoutError(f"no apareció Reassign dentro de {nombre}, ni con click ni con hover")
+                    raise TimeoutError(f"no apareció Reassign dentro de {nombre}, ni con hover ni con click")
         paso = CRONO.marcar("Reassign")
         pega.locator(REASSIGN_OPTION).click()
         page.wait_for_timeout(STEP_PAUSE_MS)
