@@ -70,7 +70,7 @@ Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assi
 3. Si el tipo de caso es `CASE_TYPE_TRIGGER` y aparece **Change case type** en Actions, cambia el tipo a `NEW_CASE_TYPE` (se elige por *value*, no por texto visible), hace Submit y vuelve a abrir Actions.
 4. **Reassign**: si la opción no está en el menú, prueba en este orden **MessageAttached**, **Step By Step** y **Perform research**. Luego clickea **Reassign**. Cambio pedido por Alan el 2026-11-23: MessageAttached va primero, porque es el flujo directo.
    - Descubrimiento (2026-12-08, confirmado por Alan): en el menú Actions, **Reassign** no está en el primer nivel. Es un `menuitem` dentro de **MessageAttached:** y de **Step By Step:**, y se abre con click o con hover.
-   - Desde 2026-12-08 (código en `06f4d41`, sin probar en la VDI): si después de clickear la alternativa Reassign no aparece en 4 s, se pasa el mouse por encima de la alternativa y se espera de nuevo. Si tampoco aparece, el error lo dice. El log muestra el detalle completo del error de Playwright.
+   - Desde 2026-12-08 (código en `43c1445`, sin probar en la VDI): se pasa el mouse sobre la alternativa (MessageAttached o Step By Step) y se espera hasta 4 s a que aparezca Reassign. Si no aparece, se clickea la alternativa como respaldo. Si tampoco aparece, el error lo dice. El click primero no se usa porque, según la prueba de Alan, dejaba el menú sin Reassign y el hover después fallaba. El log muestra el detalle completo del error de Playwright.
 5. Elige el assignee en el dropdown **operator**. Si el nombre del XLSX no coincide con el de la app, se usa `NAME_ALIASES`.
 6. **Submit** y **Close**. No hace falta Save.
 7. Espera `PAUSE_BETWEEN_ROWS_MS` antes de la siguiente fila. Se decidió una pausa mínima porque el script iba demasiado rápido.
@@ -239,7 +239,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 ### asignar-casos-empleados
 - Problema con el botón **Actions** en el segundo caso: su estructura no coincide con el selector. Quedó pendiente de revisar el HTML o el codegen de ese botón.
 - Archivo de *failed* implementado (2026-11-20): hoja `Distribution`, Sub LOB `12` (2026-11-20) y `13` desde 2026-11-25. Falta probarlo en la VDI.
-- Falla en el paso **Reassign** (reportada por Alan el 2026-12-08, en filas Retail y de otros equipos). El fix con hover de respaldo está en `06f4d41`. Pendiente: confirmar en la VDI con el log nuevo. Si sigue fallando, revisar el detalle completo del error.
+- Falla en el paso **Reassign** (reportada por Alan el 2026-12-08, en filas Retail y de otros equipos). El fix con hover primero está en `43c1445`. Pendiente: confirmar en la VDI con el log nuevo. Si sigue fallando, revisar el detalle completo del error.
 
 ### reasignar-casos-pega-lob
 - Cambiar la validación del owner a igualdad exacta, con el locator del campo **Case owner** en la pestaña Work.
