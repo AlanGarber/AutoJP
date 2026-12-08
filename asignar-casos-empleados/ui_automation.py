@@ -337,10 +337,10 @@ def solo_autocv(team: str, case_type: str) -> bool:
     return (equipo, tipo) not in {(e.casefold(), t.casefold()) for e, t in EXCEPCIONES_SOLO_AUTOCV}
 
 
-def menu_option_visible(pega: FrameLocator, selector: str) -> bool:
-    """True si la opción aparece en el menú Actions dentro de MENU_CHECK_MS."""
+def menu_option_visible(pega: FrameLocator, selector: str, timeout_ms: int = MENU_CHECK_MS) -> bool:
+    """True si la opción aparece en el menú Actions dentro de timeout_ms (MENU_CHECK_MS por defecto)."""
     try:
-        pega.locator(selector).wait_for(state="visible", timeout=MENU_CHECK_MS)
+        pega.locator(selector).wait_for(state="visible", timeout=timeout_ms)
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -571,13 +571,25 @@ def process_row(page: Page, assignee: str, jpv: str, case_type: str, owners: tup
             ]
             if not esperar_alguna_visible(pega, [sel for _, sels in alternativas for sel in sels]):
                 raise TimeoutError("no apareció Reassign, MessageAttached, Step By Step ni Perform research")
+            alternativa = None
             for nombre, sels in alternativas:
                 sel = next((s for s in sels if pega.locator(s).count() > 0), None)
                 if sel:
-                    paso = CRONO.marcar(nombre)
-                    pega.locator(sel).click()
+                    alternativa = (nombre, sel)
                     break
+            if alternativa is None:
+                raise TimeoutError("ninguna alternativa del menú Actions se pudo clickear")
+            nombre, sel = alternativa
+            paso = CRONO.marcar(nombre)
+            pega.locator(sel).click()
             page.wait_for_timeout(STEP_PAUSE_MS)
+            # El submenú puede abrirse con hover y no con click (o cerrarse al clickear): si Reassign no aparece,
+            # se pasa el mouse por encima de la alternativa y se espera de nuevo.
+            if not menu_option_visible(pega, REASSIGN_OPTION, timeout_ms=MENU_CHECK_MS * 2):
+                paso = CRONO.marcar(f"{nombre} (hover)")
+                pega.locator(sel).hover(timeout=MENU_CHECK_MS * 2)
+                if not menu_option_visible(pega, REASSIGN_OPTION, timeout_ms=MENU_CHECK_MS * 2):
+                    raise TimeoutError(f"no apareció Reassign dentro de {nombre}, ni con click ni con hover")
         paso = CRONO.marcar("Reassign")
         pega.locator(REASSIGN_OPTION).click()
         page.wait_for_timeout(STEP_PAUSE_MS)
@@ -732,6 +744,8 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                 text = str(exc).strip()
                 msg = text.splitlines()[0] if text else type(exc).__name__
                 log.error(f"{RED}ERROR - JPV %s no se pudo asignar a %s. Motivo: %s{RESET}", jpv, assignee, msg)
+                if "\n" in text:  # el mensaje de Playwright trae más líneas con el detalle: se muestran completas
+                    log.error(f"{RED}Detalle completo JPV %s:\n%s{RESET}", jpv, text)
                 log.info("Tiempos JPV %s: %s", jpv, CRONO.resumen())
                 try:
                     page.screenshot(path=f"error_fila_{row_no}.png", full_page=True)
