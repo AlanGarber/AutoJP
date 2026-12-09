@@ -16,7 +16,7 @@ Para cada caso:
    - **Submit** y **Close**.
 4. Si no aparece, el caso se saltea y no se toca.
 
-> **Estado: borrador.** El script arranca con `DRY_RUN = True`: no cambia ni reasigna nada. Ver "Modo simulación" más abajo.
+> **Estado: borrador.** Desde 2026-12-09 el script arranca con `DRY_RUN = False`: cambia el case type y reasigna de verdad. Ver "Modo simulación" más abajo.
 
 ## 1. Instalación
 
@@ -65,13 +65,13 @@ Al arrancar, el script hace los clicks de SSO. Completá usuario, contraseña y 
 
 ## Modo simulación
 
-Con `DRY_RUN = True` (valor por defecto):
+Con `DRY_RUN = True`:
 
 - Si el caso tiene PAYPAL, el script elige el nuevo case type y después hace **Close** y **Discard**.
 - No hace el Submit del cambio de case type, así que **la reasignación no se prueba** en simulación.
 - Queda `SIMULADO` en `resultados.csv`.
 
-Para hacerlo de verdad, poné `DRY_RUN = False`.
+Con `DRY_RUN = False` (valor por defecto desde 2026-12-09) el script reasigna de verdad.
 
 ## Salida
 

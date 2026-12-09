@@ -87,7 +87,7 @@ SSO_PROVIDER_NAME = "JPMorgan Chase (Default)"
 LOGIN_TIMEOUT_MS = 300000                             # tiempo para completar usuario, contraseña y MFA (5 min)
 
 # --- Ejecución ---
-DRY_RUN = True                                        # True: simula (no cambia ni reasigna nada). False: lo hace de verdad.
+DRY_RUN = False                                       # True: simula (no cambia ni reasigna nada). False: lo hace de verdad.
 BROWSER_CHANNEL = "msedge"                            # navegador ya instalado: "msedge", "chrome" o None (Chromium de Playwright)
 HEADLESS = False                                      # False: ves la automatización corriendo
 MAXIMIZAR_VENTANA = True                              # True: maximiza el navegador y la basket
