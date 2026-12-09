@@ -84,6 +84,7 @@ PEGA_TIMEOUT_MS = 15000                               # cuánto buscar un elemen
 AUTO_SSO_CLICKS = True                                # True: el script hace los clicks de SSO. Usuario, contraseña y MFA los completás vos.
 SSO_LINK_NAME = "Login with SSO"
 SSO_PROVIDER_NAME = "JPMorgan Chase (Default)"
+LOGIN_TIMEOUT_MS = 300000                             # tiempo para completar usuario, contraseña y MFA (5 min)
 
 # --- Ejecución ---
 DRY_RUN = True                                        # True: simula (no cambia ni reasigna nada). False: lo hace de verdad.
@@ -350,7 +351,9 @@ def abrir_sesion(p):
     main_page.goto(APP_URL)
     if AUTO_SSO_CLICKS:
         login_sso(main_page)
-    input("Completá usuario, contraseña y MFA. Cuando se vea Pega, presioná Enter acá... ")
+    log.info("Completá usuario, contraseña y MFA en el navegador. El script sigue solo cuando aparezca Pega.")
+    main_page.get_by_role("menuitem", name=re.compile(BASKET_MENU_ITEM_NAME)).wait_for(
+        state="visible", timeout=LOGIN_TIMEOUT_MS)
     basket = abrir_basket(main_page)
     return browser, main_page, basket
 

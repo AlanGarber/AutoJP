@@ -61,7 +61,7 @@ Después, la basket completa:
 python ui_automation.py
 ```
 
-Al arrancar, el script hace los clicks de SSO. Completá usuario, contraseña y MFA en el navegador. Cuando se vea Pega, volvé a la terminal y presioná Enter. El script abre la basket FX12 solo.
+Al arrancar, el script hace los clicks de SSO. Completá usuario, contraseña y MFA en el navegador. Cuando aparezca Pega, el script abre la basket FX12 solo, sin pedir nada en la terminal. Tenés `LOGIN_TIMEOUT_MS` (5 minutos) para completar el login.
 
 ## Modo simulación
 
