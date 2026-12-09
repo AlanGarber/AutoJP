@@ -19,7 +19,7 @@ Automatizar tareas repetitivas del flujo diario del equipo, con UI web (Playwrig
 | `asignar-casos-empleados` | Asigna casos a empleados en Pega desde un XLSX, fila por fila. | Código completo, con selectores ajustados con codegen y DevTools. Hay un problema abierto con el botón Actions (ver sección 9). |
 | `reasignar-casos-pega-lob` | Reasigna casos de Pega a la work queue de cada LOB, desde un XLSX. | Borrador, en uso. `DRY_RUN = False` desde 2026-11-18 (reasigna de verdad). Caso especial "To check" en pausa desde 2026-11-18. Varios valores `PLACEHOLDER` sin confirmar. |
 | `mails-sin-responder` | Reporte diario de mails de casillas compartidas de Outlook que nadie del equipo respondió. | En uso. Falta completar `$Equipo`. Solo lectura. |
-| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | En definición desde 2026-12-08. Sin código todavía. Ver sección 4 bis. |
+| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | Borrador de código (2026-12-09), `DRY_RUN = True`. Sin commit de código todavía. Ver sección 4 bis. |
 
 ## 3. asignar-casos-empleados
 
@@ -142,7 +142,7 @@ Estados: `SIMULADO` (DRY_RUN), `OK`, `ERROR`, `OMITIDA` (owner distinto de `FX12
 - Login y basket automáticos (2026-11-18): el script hace los clicks de SSO, espera el Enter después del login y abre la basket (My teams > View Queue for). `BASKET_QUEUE_VALUE = "WDPCTSXWRKFX1213"`, confirmado el 2026-11-18.
 - `WORK_QUEUE_SELECTOR = 'internal:label="Work Queue"i'` (mismo criterio que `get_by_label` del codegen).
 
-## 4 bis. limpieza-fx12 (en definición)
+## 4 bis. limpieza-fx12 (borrador)
 
 ### Qué hace
 Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según reglas. Las reglas se van sumando de a una.
@@ -151,15 +151,17 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - No usa XLSX: procesa todos los casos de la basket, caso a caso.
 - Regla 1: si el texto `PAYPAL` aparece en cualquier parte de la tab **Overview** del caso (búsqueda por "contiene"), cambiar el case type a **Beneficiary Claims Non-Receipt** (Actions > Change case type, Submit) y después reasignar a la basket **FXACH** (Actions > Reassign, Submit y Close).
 - Caso que no cumple ninguna regla: no se toca y queda `OMITIDA` en `resultados.csv`.
-- Arranca con `DRY_RUN = True` (llega hasta Submit sin confirmar). Se pasa a `False` después de probar.
+- Arranca con `DRY_RUN = True`. En simulación no se hace el Submit del cambio de case type, así que la reasignación no se prueba. Se pasa a `False` después de probar.
 - Login: el script hace los clicks de SSO, como en `asignar-casos-empleados`. Navegador: `msedge`.
-- Carpeta prevista: `limpieza-fx12/`.
+
+### Valores confirmados (2026-12-09)
+- Basket FX12 (`View Queue for`): `WDPCTSTWRKFX12`.
+- Work queue FXACH: `WDPCTSXWRKFXACH`.
+- Value de Beneficiary Claims Non-Receipt en Change case type: `JPM-Work-Shared-WDPC-Exp-BCNR`.
 
 ### Pendientes de esta automatización
-- Valor del Work Queue de la basket FX12 (lo que devuelve "View Queue for").
-- Valor del Work Queue de FXACH.
-- Valor de la opción "Beneficiary Claims Non-Receipt" en el dropdown de Change case type.
-- Selectores de la tab Overview y del campo de texto a buscar.
+- Confirmar con codegen los selectores `PLACEHOLDER`: el prefijo de los links de JPV en la grilla, la pestaña Overview y su panel.
+- Probar el flujo completo con `DRY_RUN = False` en la VDI, con un caso de prueba.
 
 ## 5. mails-sin-responder
 
