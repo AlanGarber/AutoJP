@@ -51,7 +51,8 @@ except ImportError:
 BASKET_MENU_ITEM_NAME = "My teams"                    # menuitem de la ventana principal (texto, sin el ícono)
 BASKET_QUEUE_LABEL = "View Queue for"                 # dropdown que abre la basket como popup
 BASKET_QUEUE_VALUE = "WDPCTSTWRKFX12"                 # basket FX12 (confirmado 2026-12-09)
-PREFIJO_JPV = "JPV"                                   # los links de JPV de la grilla empiezan con este texto. PLACEHOLDER: confirmar con codegen
+GRILLA_BASKET = "#PEGA_GRID1"                         # grilla de la basket (id, según codegen)
+PATRON_JPV = r"^JPV\d+-\d+$"                          # forma del JPV en la grilla, por ejemplo JPV261130-004813 (según codegen)
 POST_OPEN_CASE_PAUSE_MS = 2000                        # espera a que el caso cargue en la ventana principal
 
 # --- Regla PAYPAL ---
@@ -245,16 +246,22 @@ def ir_a_primera_pagina(basket: Page) -> None:
 
 
 def primer_jpv_no_procesado(basket: Page, procesados: set):
-    """Devuelve (jpv, link) del primer caso visible de la página actual que no se procesó, o None."""
-    patron = re.compile(rf"^{re.escape(PREFIJO_JPV)}")
+    """Devuelve (jpv, elemento) del primer caso visible de la página actual que no se procesó, o None.
+
+    Busca el texto JPV dentro de la grilla de la basket (en la página y en sus iframes).
+    """
+    patron = re.compile(PATRON_JPV)
     for frame in basket.frames:
         try:
-            links = frame.get_by_role("link", name=patron)
-            for indice in range(links.count()):
-                link = links.nth(indice)
-                jpv = (link.text_content() or "").strip()
-                if jpv and jpv not in procesados and link.is_visible():
-                    return jpv, link
+            grilla = frame.locator(GRILLA_BASKET)
+            if grilla.count() == 0:
+                continue
+            celdas = grilla.get_by_text(patron)
+            for indice in range(celdas.count()):
+                celda = celdas.nth(indice)
+                jpv = (celda.text_content() or "").strip()
+                if jpv and jpv not in procesados and celda.is_visible():
+                    return jpv, celda
         except Exception:  # noqa: BLE001 - un frame que cambió no corta la búsqueda
             continue
     return None

@@ -44,7 +44,7 @@ Los valores de negocio ya están en la sección `CONFIGURACIÓN` de `ui_automati
 | `CASE_TYPE_DESTINO_VALUE` | `JPM-Work-Shared-WDPC-Exp-BCNR` | Value de **Beneficiary Claims Non-Receipt** |
 | `WORK_QUEUE_DESTINO` | `WDPCTSXWRKFXACH` | Work queue **FXACH** |
 
-Los selectores marcados `PLACEHOLDER` en el script todavía no se confirmaron con codegen: `PREFIJO_JPV`, `TAB_OVERVIEW` y `OVERVIEW_PANEL`.
+Los selectores marcados `PLACEHOLDER` en el script todavía no se confirmaron con codegen: `TAB_OVERVIEW` y `OVERVIEW_PANEL`. La grilla (`GRILLA_BASKET`, `#PEGA_GRID1`) y la forma del JPV (`PATRON_JPV`) salen del codegen.
 
 ## 3. Ejecutar
 
@@ -84,6 +84,6 @@ Para hacerlo de verdad, poné `DRY_RUN = False`.
 
 ## Pendientes
 
-- Confirmar `PREFIJO_JPV`, `TAB_OVERVIEW` y `OVERVIEW_PANEL` con codegen.
+- Confirmar `TAB_OVERVIEW` y `OVERVIEW_PANEL` con codegen.
 - Confirmar en la VDI el flujo completo con `DRY_RUN = False`, con un caso de prueba.
 - Sumar las próximas reglas.
