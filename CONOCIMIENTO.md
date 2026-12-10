@@ -159,8 +159,14 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Work queue FXACH: `WDPCTSXWRKFXACH`.
 - Value de Beneficiary Claims Non-Receipt en Change case type: `JPM-Work-Shared-WDPC-Exp-BCNR`.
 
+### Decisiones (2026-12-10)
+- Los casos PAYPAL siempre son de la categoría Miscellaneous. Se va a filtrar la basket por Miscellaneous antes de recorrerla.
+- El filtro se hace antes de maximizar la ventana de la basket.
+- Al reasignar un caso PAYPAL a FXACH, el JPV queda impreso en la terminal.
+
 ### Pendientes de esta automatización
-- Confirmar con codegen los selectores `PLACEHOLDER`: el prefijo de los links de JPV en la grilla, la pestaña Overview y su panel.
+- Confirmar con codegen los selectores `PLACEHOLDER`: la pestaña Overview y su panel.
+- Confirmar con codegen los pasos del filtro por Miscellaneous.
 - Probar el flujo completo con `DRY_RUN = False` en la VDI, con un caso de prueba.
 
 ## 5. mails-sin-responder
