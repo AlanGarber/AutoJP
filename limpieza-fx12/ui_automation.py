@@ -11,9 +11,6 @@ Por cada caso:
        b. Actions > Reassign (o MessageAttached > Reassign), elige la work queue FXACH en "Work Queue".
        c. Submit y Close.
 
-En DRY_RUN el script llega hasta elegir el nuevo case type y después hace Close y Discard.
-No cambia ni reasigna nada. En ese caso, la reasignación no se prueba.
-
 Antes de la primera pasada, el script hace los clicks de SSO y abre la basket FX12 (My teams > View Queue for).
 Usuario, contraseña y MFA los completás vos. Cuando se vea Pega, presioná Enter en la terminal.
 
@@ -76,7 +73,6 @@ MESSAGE_ATTACHED_OPTIONS = (  # puede ser menuitem o botón
 WORK_QUEUE_SELECTOR = 'internal:label="Work Queue"i'  # dropdown de la work queue destino
 SUBMIT_BUTTON = "role=button[name='Submit'] >> visible=true"
 CLOSE_BUTTON = "role=button[name='Close'] >> visible=true"
-DISCARD_BUTTON = "role=button[name='Discard'] >> visible=true"  # confirma el descarte en DRY_RUN
 MENU_CHECK_MS = 2000                                  # cuánto esperar a que aparezca una opción del menú Actions
 PEGA_TIMEOUT_MS = 15000                               # cuánto buscar un elemento dentro de los iframes de Pega
 
@@ -100,7 +96,6 @@ SSO_PROVIDER_NAME = "JPMorgan Chase (Default)"
 LOGIN_TIMEOUT_MS = 300000                             # tiempo para completar usuario, contraseña y MFA (5 min)
 
 # --- Ejecución ---
-DRY_RUN = False                                       # True: simula (no cambia ni reasigna nada). False: lo hace de verdad.
 BROWSER_CHANNEL = "msedge"                            # navegador ya instalado: "msedge", "chrome" o None (Chromium de Playwright)
 HEADLESS = False                                      # False: ves la automatización corriendo
 MAXIMIZAR_VENTANA = True                              # True: maximiza el navegador y la basket
@@ -125,7 +120,7 @@ PAUSE_BETWEEN_CASES_MS = 1500                         # pausa entre un caso y el
 MAX_CASOS = 5000                                      # tope de seguridad de casos por corrida
 SALIDA_CSV = "resultados.csv"
 
-# Colores para la terminal: verde = OK, amarillo = simulado u omitido, rojo = error
+# Colores para la terminal: verde = OK, amarillo = omitido, rojo = error
 RED = "\033[91m"
 GREEN = "\033[92m"
 YELLOW = "\033[93m"
@@ -381,7 +376,7 @@ def abrir_sesion(p):
     return browser, main_page, basket
 
 
-def procesar_caso(main_page: Page, link, dry_run: bool):
+def procesar_caso(main_page: Page, link):
     """Procesa un caso abierto desde la basket. Devuelve (estado, detalle). Lanza SkipCase si no tiene PAYPAL."""
     link.click()
     main_page.bring_to_front()
@@ -396,28 +391,21 @@ def procesar_caso(main_page: Page, link, dry_run: bool):
     if not contiene_texto(texto, TEXTO_BUSCADO):
         raise SkipCase(f"no aparece {TEXTO_BUSCADO} en Overview")
 
-    # 2. Actions > Change case type > Submit
+    # 2. Actions: si aparece Change case type, se cambia el case type y después se reasigna.
+    #    Si no aparece, se busca Reassign y se reasigna directo.
     clic(main_page, ACTIONS_MENU, "botón Actions")
-    if buscar_frame(main_page, CHANGE_CASE_TYPE_OPTION, MENU_CHECK_MS) is None:
-        raise RuntimeError("no apareció Change case type en el menú Actions")
-    clic(main_page, CHANGE_CASE_TYPE_OPTION, "opción Change case type")
-    frame = buscar_frame(main_page, NEW_CASE_TYPE_SELECTOR, PEGA_TIMEOUT_MS)
-    if frame is None:
-        raise RuntimeError("no apareció el dropdown Select New Case Type")
-    frame.locator(NEW_CASE_TYPE_SELECTOR).select_option(value=CASE_TYPE_DESTINO_VALUE)
-    main_page.wait_for_timeout(STEP_PAUSE_MS)
-
-    if dry_run:
-        # En DRY_RUN no se hace el Submit del cambio de case type: se descarta todo.
-        clic(main_page, CLOSE_BUTTON, "botón Close")
-        clic(main_page, DISCARD_BUTTON, "botón Discard")
-        return "SIMULADO", (
-            f"Cambiaría a {CASE_TYPE_DESTINO_NOMBRE} y reasignaría a {WORK_QUEUE_DESTINO} "
-            "(no se reasignó)"
-        )
-
-    clic(main_page, SUBMIT_BUTTON, "botón Submit (cambio de case type)")
-    clic(main_page, ACTIONS_MENU, "botón Actions (tras el cambio de case type)")
+    hay_change_case_type = buscar_frame(main_page, CHANGE_CASE_TYPE_OPTION, MENU_CHECK_MS) is not None
+    if hay_change_case_type:
+        clic(main_page, CHANGE_CASE_TYPE_OPTION, "opción Change case type")
+        frame = buscar_frame(main_page, NEW_CASE_TYPE_SELECTOR, PEGA_TIMEOUT_MS)
+        if frame is None:
+            raise RuntimeError("no apareció el dropdown Select New Case Type")
+        frame.locator(NEW_CASE_TYPE_SELECTOR).select_option(value=CASE_TYPE_DESTINO_VALUE)
+        main_page.wait_for_timeout(STEP_PAUSE_MS)
+        clic(main_page, SUBMIT_BUTTON, "botón Submit (cambio de case type)")
+        clic(main_page, ACTIONS_MENU, "botón Actions (tras el cambio de case type)")
+    elif buscar_frame(main_page, REASSIGN_OPTION, MENU_CHECK_MS) is None:
+        raise RuntimeError("no apareció Change case type ni Reassign en el menú Actions")
 
     # 3. Reassign. Si no aparece, MessageAttached y después Reassign.
     if buscar_frame(main_page, REASSIGN_OPTION, MENU_CHECK_MS) is not None:
@@ -447,7 +435,9 @@ def procesar_caso(main_page: Page, link, dry_run: bool):
     # 5. Submit y Close
     clic(main_page, SUBMIT_BUTTON, "botón Submit (reasignación)")
     clic(main_page, CLOSE_BUTTON, "botón Close")
-    return "OK", f"Case type a {CASE_TYPE_DESTINO_NOMBRE} y reasignado a {WORK_QUEUE_DESTINO}"
+    if hay_change_case_type:
+        return "OK", f"Case type a {CASE_TYPE_DESTINO_NOMBRE} y reasignado a {WORK_QUEUE_DESTINO}"
+    return "OK", f"Reasignado a {WORK_QUEUE_DESTINO} (sin cambio de case type)"
 
 
 def imprimir(n: int, jpv: str, estado: str, detalle: str) -> None:
@@ -516,7 +506,7 @@ def recorrer_basket(limite) -> list:
                 procesados.add(jpv)
                 n += 1
                 try:
-                    estado, detalle = procesar_caso(main_page, link, DRY_RUN)
+                    estado, detalle = procesar_caso(main_page, link)
                 except SkipCase as e:
                     estado, detalle = "OMITIDA", str(e)
                 except Exception as e:  # noqa: BLE001
@@ -541,8 +531,8 @@ def main():
     if args.limite is not None and args.limite < 1:
         sys.exit("--limite tiene que ser 1 o más")
 
-    log.info("Basket FX12. Regla: %s en Overview -> %s -> %s (DRY_RUN=%s)",
-             TEXTO_BUSCADO, CASE_TYPE_DESTINO_NOMBRE, WORK_QUEUE_DESTINO, DRY_RUN)
+    log.info("Basket FX12. Regla: %s en Overview -> %s -> %s",
+             TEXTO_BUSCADO, CASE_TYPE_DESTINO_NOMBRE, WORK_QUEUE_DESTINO)
     resultados = []
     try:
         resultados = recorrer_basket(args.limite)

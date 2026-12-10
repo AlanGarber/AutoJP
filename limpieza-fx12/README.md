@@ -16,7 +16,7 @@ Para cada caso:
    - **Submit** y **Close**.
 4. Si no aparece, el caso se saltea y no se toca.
 
-> **Estado: borrador.** Desde 2026-12-09 el script arranca con `DRY_RUN = False`: cambia el case type y reasigna de verdad. Ver "Modo simulación" más abajo.
+> **Estado: borrador.** Desde 2026-12-10 el script no tiene modo simulación: cambia el case type y reasigna de verdad.
 
 ## 1. Instalación
 
@@ -63,20 +63,9 @@ python ui_automation.py
 
 Al arrancar, el script hace los clicks de SSO. Completá usuario, contraseña y MFA en el navegador. Cuando aparezca Pega, el script abre la basket FX12 solo, sin pedir nada en la terminal. Tenés `LOGIN_TIMEOUT_MS` (5 minutos) para completar el login. Después de abrir la basket, la maximiza y la filtra por **Miscellaneous**. Cuando reasigna un caso PAYPAL a FXACH, imprime su JPV en la terminal.
 
-## Modo simulación
-
-Con `DRY_RUN = True`:
-
-- Si el caso tiene PAYPAL, el script elige el nuevo case type y después hace **Close** y **Discard**.
-- No hace el Submit del cambio de case type, así que **la reasignación no se prueba** en simulación.
-- Queda `SIMULADO` en `resultados.csv`.
-
-Con `DRY_RUN = False` (valor por defecto desde 2026-12-09) el script reasigna de verdad.
-
 ## Salida
 
 - `resultados.csv`: una fila por caso procesado, con `caso`, `JPV`, `estado` y `detalle`.
-  - `SIMULADO`: tiene PAYPAL, pero en DRY_RUN no se cambió nada.
   - `OK`: se cambió el case type y se reasignó a FXACH.
   - `OMITIDA`: no tiene PAYPAL en Overview. No se tocó.
   - `ERROR`: falló un paso. Se guarda `error_fila_N.png` con la captura de la ventana principal.
@@ -85,5 +74,5 @@ Con `DRY_RUN = False` (valor por defecto desde 2026-12-09) el script reasigna de
 ## Pendientes
 
 - Confirmar `TAB_OVERVIEW` y `OVERVIEW_PANEL` con codegen.
-- Confirmar en la VDI el flujo completo con `DRY_RUN = False`, con un caso de prueba.
+- Confirmar en la VDI el flujo completo con un caso de prueba.
 - Sumar las próximas reglas.

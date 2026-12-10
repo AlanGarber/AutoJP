@@ -19,7 +19,7 @@ Automatizar tareas repetitivas del flujo diario del equipo, con UI web (Playwrig
 | `asignar-casos-empleados` | Asigna casos a empleados en Pega desde un XLSX, fila por fila. | Código completo, con selectores ajustados con codegen y DevTools. Hay un problema abierto con el botón Actions (ver sección 9). |
 | `reasignar-casos-pega-lob` | Reasigna casos de Pega a la work queue de cada LOB, desde un XLSX. | Borrador, en uso. `DRY_RUN = False` desde 2026-11-18 (reasigna de verdad). Caso especial "To check" en pausa desde 2026-11-18. Varios valores `PLACEHOLDER` sin confirmar. |
 | `mails-sin-responder` | Reporte diario de mails de casillas compartidas de Outlook que nadie del equipo respondió. | En uso. Falta completar `$Equipo`. Solo lectura. |
-| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | Borrador de código (2026-12-09), `DRY_RUN = True`. Sin commit de código todavía. Ver sección 4 bis. |
+| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | Borrador de código. Sin modo simulación desde 2026-12-10 (reasigna de verdad). Ver sección 4 bis. |
 
 ## 3. asignar-casos-empleados
 
@@ -151,7 +151,7 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - No usa XLSX: procesa todos los casos de la basket, caso a caso.
 - Regla 1: si el texto `PAYPAL` aparece en cualquier parte de la tab **Overview** del caso (búsqueda por "contiene"), cambiar el case type a **Beneficiary Claims Non-Receipt** (Actions > Change case type, Submit) y después reasignar a la basket **FXACH** (Actions > Reassign, Submit y Close).
 - Caso que no cumple ninguna regla: no se toca y queda `OMITIDA` en `resultados.csv`.
-- Arranca con `DRY_RUN = True`. En simulación no se hace el Submit del cambio de case type, así que la reasignación no se prueba. Se pasa a `False` después de probar.
+- Sin modo simulación desde 2026-12-10: reasigna de verdad.
 - Login: el script hace los clicks de SSO, como en `asignar-casos-empleados`. Navegador: `msedge`.
 
 ### Valores confirmados (2026-12-09)
@@ -163,11 +163,12 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Los casos PAYPAL siempre son de la categoría Miscellaneous. Se va a filtrar la basket por Miscellaneous antes de recorrerla.
 - El filtro se hace antes de maximizar la ventana de la basket.
 - Al reasignar un caso PAYPAL a FXACH, el JPV queda impreso en la terminal.
+- Si Actions no tiene Change case type, busca Reassign y reasigna directo, sin cambiar el case type.
 
 ### Pendientes de esta automatización
 - Confirmar con codegen los selectores `PLACEHOLDER`: la pestaña Overview y su panel.
 - Confirmar con codegen los pasos del filtro por Miscellaneous.
-- Probar el flujo completo con `DRY_RUN = False` en la VDI, con un caso de prueba.
+- Probar el flujo completo en la VDI, con un caso de prueba.
 
 ## 5. mails-sin-responder
 
