@@ -51,7 +51,7 @@ except ImportError:
 BASKET_MENU_ITEM_NAME = "My teams"                    # menuitem de la ventana principal (texto, sin el ícono)
 BASKET_QUEUE_LABEL = "View Queue for"                 # dropdown que abre la basket como popup
 BASKET_QUEUE_VALUE = "WDPCTSTWRKFX12"                 # basket FX12 (confirmado 2026-12-09)
-GRILLA_BASKET = "#PEGA_GRID1"                         # grilla de la basket (id, según codegen)
+GRILLA_BASKET = "#PEGA_GRID4"                         # grilla de la basket (id, según codegen)
 PATRON_JPV = r"^JPV\d+-\d+$"                          # forma del JPV en la grilla, por ejemplo JPV261130-004813 (según codegen)
 POST_OPEN_CASE_PAUSE_MS = 2000                        # espera a que el caso cargue en la ventana principal
 
