@@ -80,6 +80,19 @@ DISCARD_BUTTON = "role=button[name='Discard'] >> visible=true"  # confirma el de
 MENU_CHECK_MS = 2000                                  # cuánto esperar a que aparezca una opción del menú Actions
 PEGA_TIMEOUT_MS = 15000                               # cuánto buscar un elemento dentro de los iframes de Pega
 
+# --- Filtro de la basket (después de maximizar) ---
+# Los selectores vienen del codegen. FILTRO_ICONO_INDEX depende del orden de las columnas de la grilla.
+FILTRO_ICONO_SELECTOR = (
+    ".wk > .harnessBody > #PEGA_HARNESS > form > #HARNESS_CONTENT > .workarea-view-scroll-wrapper"
+    " > .workarea-view-content > #RULE_KEY > div:nth-child(2) > div > .flex.content.layout-content-display_no_spacing"
+    " > .content-item.content-layout.item-2 > #EXPAND-OUTERFRAME > tbody > tr > td > #PEGA_GRID1 > #PEGA_GRID_SKIN"
+    " > #PEGA_GRID_CONTENT > #gridLayoutTable > tbody > tr > td:nth-child(2) > #gridBody_right > #bodyTbl_right"
+    " > tbody > tr > #a1 > .oflowDiv > span > #pui_filter"
+)
+FILTRO_ICONO_INDEX = 7
+FILTRO_VALOR = "Miscellaneous"                        # checkbox del popup del filtro
+FILTRO_OK_SELECTOR = '[data-test-id="filterPopupOkButton"]'
+
 # --- Login ---
 AUTO_SSO_CLICKS = True                                # True: el script hace los clicks de SSO. Usuario, contraseña y MFA los completás vos.
 SSO_LINK_NAME = "Login with SSO"
@@ -322,6 +335,15 @@ def clic(page: Page, selector: str, paso: str) -> None:
     page.wait_for_timeout(STEP_PAUSE_MS)
 
 
+def aplicar_filtro_miscellaneous(basket: Page) -> None:
+    """Filtra la basket por Miscellaneous: abre el filtro, marca el checkbox y confirma con OK."""
+    basket.locator(FILTRO_ICONO_SELECTOR).nth(FILTRO_ICONO_INDEX).click()
+    basket.wait_for_timeout(STEP_PAUSE_MS)
+    basket.get_by_role("checkbox", name=FILTRO_VALOR).check()
+    basket.locator(FILTRO_OK_SELECTOR).click()
+    basket.wait_for_timeout(PAGINA_ESPERA_MS)
+
+
 def abrir_basket(main_page: Page) -> Page:
     """My teams > View Queue for. La basket se abre como popup y se devuelve esa página."""
     main_page.get_by_role("menuitem", name=re.compile(BASKET_MENU_ITEM_NAME)).click()
@@ -338,6 +360,7 @@ def abrir_basket(main_page: Page) -> Page:
     basket = popup_info.value
     basket.wait_for_load_state()
     maximizar_ventana(basket)
+    aplicar_filtro_miscellaneous(basket)
     aplicar_zoom_basket(basket)
     return basket
 
@@ -427,8 +450,12 @@ def procesar_caso(main_page: Page, link, dry_run: bool):
     return "OK", f"Case type a {CASE_TYPE_DESTINO_NOMBRE} y reasignado a {WORK_QUEUE_DESTINO}"
 
 
-def imprimir(n: int, estado: str, detalle: str) -> None:
+def imprimir(n: int, jpv: str, estado: str, detalle: str) -> None:
     color = {"OK": GREEN, "ERROR": RED}.get(estado, YELLOW)
+    if estado == "OK":
+        # El JPV queda en la terminal para cada caso reasignado a FXACH
+        print(f"{color}{estado} - caso {n}: {jpv} reasignado a FXACH{RESET}")
+        return
     print(f"{color}{estado} - caso {n}: {detalle}{RESET}")
 
 
@@ -480,7 +507,7 @@ def recorrer_basket(limite) -> list:
                     except Exception:  # noqa: BLE001
                         pass
                 resultados.append((n, jpv, estado, detalle))
-                imprimir(n, estado, detalle)
+                imprimir(n, jpv, estado, detalle)
                 main_page.wait_for_timeout(PAUSE_BETWEEN_CASES_MS)
         finally:
             browser.close()
