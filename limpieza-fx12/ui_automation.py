@@ -474,6 +474,23 @@ def mostrar_resumen(resultados: list) -> None:
     log.info("Resumen: %s. Detalle en %s", total, SALIDA_CSV)
 
 
+def diagnosticar_basket(basket: Page) -> None:
+    """Muestra qué ve el script en la basket cuando no encuentra JPV. Sirve para depurar."""
+    patron = re.compile(PATRON_JPV)
+    for indice, frame in enumerate(basket.frames):
+        try:
+            grillas = frame.locator(GRILLA_BASKET).count()
+            textos = frame.get_by_text(patron).count()
+            log.info("Frame %d: grillas %s=%d, textos con forma de JPV=%d", indice, GRILLA_BASKET, grillas, textos)
+        except Exception as error:  # noqa: BLE001
+            log.info("Frame %d: no pude leerlo (%s)", indice, error)
+    try:
+        basket.screenshot(path="diagnostico_basket.png")
+        log.info("Captura de la basket guardada en diagnostico_basket.png")
+    except Exception as error:  # noqa: BLE001
+        log.info("No pude guardar la captura de la basket (%s)", error)
+
+
 def recorrer_basket(limite) -> list:
     """Abre la sesión y procesa los casos de la basket uno por uno. Devuelve la lista de resultados."""
     resultados = []
@@ -492,6 +509,8 @@ def recorrer_basket(limite) -> list:
                 encontrado = siguiente_caso(basket, procesados)
                 if encontrado is None:
                     log.info("No quedan casos por procesar en la basket.")
+                    if n == 0:
+                        diagnosticar_basket(basket)
                     break
                 jpv, link = encontrado
                 procesados.add(jpv)
