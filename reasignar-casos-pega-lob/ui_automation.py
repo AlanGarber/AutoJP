@@ -124,7 +124,7 @@ NOTA_ADD_LINK = "role=link[name='Add'] >> visible=true"             # Add: abre 
 NOTA_ATTACH_OPTION = "role=menuitem[name='Attach A Note'] >> visible=true"
 NOTA_SUBJECT = "role=textbox[name='Subject*'] >> visible=true"      # Subject: texto de la columna D o E
 NOTA_BODY = "role=textbox[name='Note*'] >> visible=true"            # Note
-NOTA_TEXTO_FIJO = "Test"      # texto del campo Note. Por ahora fijo, de prueba; cambiar cuando se defina
+NOTA_PREFIJO_SUBJECT = "Alteryx - "  # el Subject es este prefijo + el texto de la columna D o E
 PEGA_TIMEOUT_MS = 15000        # cuánto buscar un elemento dentro de los iframes de Pega
 
 # --- Login ---
@@ -674,8 +674,9 @@ def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_ru
     # 6. Nota: Add > Attach a note > Subject (texto de D o E) > Note > Submit > Close
     clic(main_page, NOTA_ADD_LINK, "link Add")
     clic(main_page, NOTA_ATTACH_OPTION, "opción Attach A Note")
-    escribir(main_page, NOTA_SUBJECT, nota, "campo Subject de la nota")
-    escribir(main_page, NOTA_BODY, NOTA_TEXTO_FIJO, "campo Note")
+    texto_nota = NOTA_PREFIJO_SUBJECT + nota  # Subject y Note llevan el mismo texto
+    escribir(main_page, NOTA_SUBJECT, texto_nota, "campo Subject de la nota")
+    escribir(main_page, NOTA_BODY, texto_nota, "campo Note")
     clic(main_page, SUBMIT_BUTTON, "botón Submit de la nota")
     clic(main_page, CLOSE_BUTTON, "botón Close")
     return "OK", f"Reasignado a {destino} con nota"
