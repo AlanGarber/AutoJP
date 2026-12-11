@@ -66,6 +66,8 @@ Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assi
      - Todas las corridas (2026-12-03, pedido por Alan), solo para el grupo Tr (`FX ChaseTr`, `AUTOCV`, `iFX`): si el assignee está en `listado_nombres.txt` y la pestaña tiene una copia de Retail (`CIG` o `CAW`), no se asigna. Va al reporte de copias en violeta, con motivo "pertenece a Retail". Vacía se asigna. Las filas de `FX Retail Inv` con `CIG`/`CAW` se asignan. El listado es obligatorio en todas las corridas.
      - El reporte de copias sale al final del run, en una tabla aparte de los errores (estado `COPIA` en `resultados.csv`), en color violeta, con el motivo "pertenece a otro equipo". Pendiente: verificar en la VDI que el texto del panel `FXPM Txn` se lee bien.
    - Si aparece el botón de reabrir (`REOPEN_BUTTON`), se saltea.
+   - Suspensión de Retail (2026-12-11, pedido por Alan): ninguna fila de `FX Retail Inv` se reasigna, en ninguna corrida (`EQUIPOS_SUSPENDIDOS`). Esas filas se saltean sin revisarlas y no quedan en `resultados.csv` ni en el log.
+   - Suspensión del archivo failed (2026-12-11, pedido por Alan): el script no procesa el archivo y avisa en el log (`failed` en el nombre).
 2a. Si Actions tiene **ReviewPymtPaidCorrectly**, el flujo es: Actions > ReviewPymtPaidCorrectly > Actions > **Cancel this Assignment** > Submit > Actions, y sigue el flujo normal. Pedido por Alan el 2026-11-24.
 2b. Optimización del 2026-11-24: una sola espera para que aparezca el menú Actions (en vez de 2 s por cada opción que no está). Pausas bajadas: `POST_SEARCH_PAUSE_MS` 1000 y `STEP_PAUSE_MS` 200. El log muestra el tiempo por fila y los pasos más lentos. Si vuelve a tocar el caso anterior o falla un click, subir las pausas. Reopen sigue esperando 2 s a propósito: un falso negativo reasignaría un caso reabierto.
 3. Si el tipo de caso es `CASE_TYPE_TRIGGER` y aparece **Change case type** en Actions, cambia el tipo a `NEW_CASE_TYPE` (se elige por *value*, no por texto visible), hace Submit y vuelve a abrir Actions.
@@ -249,6 +251,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 ### asignar-casos-empleados
 - Problema con el botón **Actions** en el segundo caso: su estructura no coincide con el selector. Quedó pendiente de revisar el HTML o el codegen de ese botón.
 - Archivo de *failed* implementado (2026-11-20): hoja `Distribution`, Sub LOB `12` (2026-11-20) y `13` desde 2026-11-25. Falta probarlo en la VDI.
+- Prior Cases: pendiente definir cómo identificar las filas de Retail para suspenderlas (2026-12-11). Hoy la hoja no tiene columna de equipo. Opciones: una columna del Excel, o revisar el caso (copia CIG/CAW u owner FX13). Hoy las filas de Prior con copia CIG/CAW van al reporte de copias.
 - Falla en el paso **Reassign** (reportada por Alan el 2026-12-08, en filas Retail y de otros equipos). El fix con hover primero está en `43c1445`. Pendiente: confirmar en la VDI con el log nuevo. Si sigue fallando, revisar el detalle completo del error.
 
 ### reasignar-casos-pega-lob
