@@ -102,6 +102,8 @@ COL_ASSIGNEE = "A"         # columna con el assignee
 COL_JPV = "B"              # columna con el identificador JPV
 COL_TEAM = "C"             # columna con el equipo
 TEAMS_ALLOWED = {"AUTOCV", "FX ChaseTr", "iFX", "FX Retail Inv"}  # solo se procesan las filas de estos equipos; el resto se omite
+# Equipos con la distribución suspendida (2026-12-11, pedido por Alan): ninguna fila de estos equipos se reasigna, en ninguna corrida.
+EQUIPOS_SUSPENDIDOS = {"FX Retail Inv"}
 # Owners exigidos por equipo. Si el equipo no está acá, se usa OWNERS_ALLOWED.
 # FX Retail Inv (2026-11-25): el campo Work tiene que decir FX13.
 OWNERS_POR_EQUIPO = {"FX Retail Inv": ("FX13",)}
@@ -690,6 +692,8 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
             elif team != PRIOR_CASES_MARK:  # Prior Cases no tiene equipo: no se filtra por equipo ni tipo
+                if team in EQUIPOS_SUSPENDIDOS:
+                    continue  # no se revisa ni se registra: la distribución del equipo está suspendida (2026-12-11)
                 if team not in TEAMS_ALLOWED:
                     motivo = "equipo vacío: no se reasigna" if not team else f"equipo '{team}' fuera de TEAMS_ALLOWED"
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
@@ -838,6 +842,9 @@ def main() -> None:
         sys.exit("--instancias tiene que ser 1 o más")
 
     failed = FAILED_FILE_MARK in xlsx_path.name.casefold()
+    if failed:  # suspendido (2026-12-11, pedido por Alan): el archivo failed no se revisa
+        log.warning("Archivo failed suspendido: no se procesa.")
+        return
     todos_los_tipos = xlsx_path.name.casefold() == ARCHIVO_TODOS_LOS_TIPOS
     if todos_los_tipos:
         log.info("Distribution.xlsx: se asignan todos los tipos de caso para AUTOCV, FX ChaseTr e iFX")
