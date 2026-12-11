@@ -127,6 +127,8 @@ FAILED_FILE_MARK = "failed"
 ARCHIVO_TODOS_LOS_TIPOS = "distribution.xlsx"
 # Corrida de mediodía (2026-12-03): FX ChaseTr con estos tipos de caso no se reasigna. Comparación sin distinguir mayúsculas.
 TIPOS_NO_REASIGNAR_CHASETR_MEDIODIA = ("miscellaneous", "ofac", "unable to apply credit")
+# Prior Cases, en las dos corridas (2026-12-11, pedido por Alan): estos tipos no se reasignan. Comparación normalizada.
+TIPOS_NO_REASIGNAR_PRIOR_CASES = ("unable to apply credit",)
 
 
 def normalizar_tipo(texto: str) -> str:
@@ -689,7 +691,7 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     continue
             elif team != PRIOR_CASES_MARK:  # Prior Cases no tiene equipo: no se filtra por equipo ni tipo
                 if team not in TEAMS_ALLOWED:
-                    motivo = f"equipo '{team}' fuera de TEAMS_ALLOWED"
+                    motivo = "equipo vacío: no se reasigna" if not team else f"equipo '{team}' fuera de TEAMS_ALLOWED"
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
@@ -714,6 +716,11 @@ def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: boo
                     log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
                     results.append([row_no, assignee, jpv, "OMITIDA", motivo])
                     continue
+            if team == PRIOR_CASES_MARK and normalizar_tipo(case_type) in TIPOS_NO_REASIGNAR_PRIOR_CASES:
+                motivo = f"no se reasigna: Prior Cases con tipo '{case_type}'"
+                log.warning(f"{YELLOW}JPV %s: %s. Se saltea la fila.{RESET}", jpv, motivo)
+                results.append([row_no, assignee, jpv, "OMITIDA", motivo])
+                continue
             prior = team == PRIOR_CASES_MARK
             solo_owner_y_copia = False
             if failed:
