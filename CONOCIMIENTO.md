@@ -157,6 +157,14 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Sin modo simulación desde 2026-12-10: reasigna de verdad.
 - Login: el script hace los clicks de SSO, como en `asignar-casos-empleados`. Navegador: `msedge`.
 
+### Reasignar a persona, antes de la limpieza (2026-12-15)
+- Primero se leen todos los JPV de la basket FX12, sin filtro.
+- Work type en la grilla de la basket (columna 7). Si es Return of funds, no se reasigna: el caso queda en la basket.
+- Si el JPV está en la primera hoja del Excel de reasignación y la columna A tiene un owner que está en el listado de nombres, se reasigna a esa persona (dropdown "operator").
+- Si no hay owner, no está en el listado o no se encuentra el JPV en el Excel: el caso queda en la basket y se deja un mensaje en la terminal.
+- Después se aplica el filtro de Miscellaneous y corre la limpieza PAYPAL sobre lo que quedó.
+- El Excel y su ruta van en `config_local.py` (no se sube).
+
 ### Valores confirmados (2026-12-09)
 - Basket FX12 (`View Queue for`): `WDPCTSTWRKFX12`.
 - Work queue FXACH: `WDPCTSXWRKFXACH`.
