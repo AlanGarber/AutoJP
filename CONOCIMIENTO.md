@@ -19,7 +19,7 @@ Automatizar tareas repetitivas del flujo diario del equipo, con UI web (Playwrig
 | `asignar-casos-empleados` | Asigna casos a empleados en Pega desde un XLSX, fila por fila. | Código completo, con selectores ajustados con codegen y DevTools. Hay un problema abierto con el botón Actions (ver sección 9). |
 | `reasignar-casos-pega-lob` | Reasigna casos de Pega a la work queue de cada LOB, desde un XLSX. | Borrador, en uso. `DRY_RUN = False` desde 2026-11-18 (reasigna de verdad). Caso especial "To check" en pausa desde 2026-11-18. Varios valores `PLACEHOLDER` sin confirmar. |
 | `mails-sin-responder` | Reporte diario de mails de casillas compartidas de Outlook que nadie del equipo respondió. | En uso. Falta completar `$Equipo`. Solo lectura. |
-| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | Borrador de código. Sin modo simulación desde 2026-12-10 (reasigna de verdad). Ver sección 4 bis. |
+| `limpieza-fx12` | Limpieza de la basket FX12 en Pega, caso a caso. Regla inicial: PAYPAL en Overview. | Borrador de código. Sin modo simulación desde 2026-12-10 (reasigna de verdad). Fase de reasignar a persona escrita el 2026-12-15, sin probar en la app. Ver sección 4 bis. |
 
 ## 3. asignar-casos-empleados
 
@@ -172,7 +172,7 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 
 ### Decisiones (2026-12-10)
 - Los casos PAYPAL siempre son de la categoría Miscellaneous. Se va a filtrar la basket por Miscellaneous antes de recorrerla.
-- El filtro se hace antes de maximizar la ventana de la basket.
+- El filtro se aplica después de maximizar la basket y de la fase de reasignar (orden actualizado el 2026-12-15).
 - Al reasignar un caso PAYPAL a FXACH, el JPV queda impreso en la terminal.
 - Si Actions no tiene Change case type, busca Reassign y reasigna directo, sin cambiar el case type.
 
@@ -180,6 +180,9 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Confirmar con codegen los selectores `PLACEHOLDER`: la pestaña Overview y su panel.
 - Confirmar con codegen los pasos del filtro por Miscellaneous.
 - Probar el flujo completo en la VDI, con un caso de prueba.
+- Confirmar si Return of funds también se excluye de la limpieza PAYPAL. Hoy el código lo excluye (supuesto, sin confirmar).
+- Probar la fase de reasignar en la VDI con `--limite 1` y revisar que el Excel (columnas A y B, primera hoja) se lea bien.
+- Alan tiene que poner la ruta real del Excel de reasignación en `config_local.py` (`RUTA_EXCEL_REASIGNACION`).
 
 ## 5. mails-sin-responder
 
