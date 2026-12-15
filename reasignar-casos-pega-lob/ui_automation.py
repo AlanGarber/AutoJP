@@ -124,6 +124,7 @@ NOTA_ADD_LINK = "role=link[name='Add'] >> visible=true"             # Add: abre 
 NOTA_ATTACH_OPTION = "role=menuitem[name='Attach A Note'] >> visible=true"
 NOTA_SUBJECT = "role=textbox[name='Subject*'] >> visible=true"      # Subject: texto de la columna D o E
 NOTA_BODY = "role=textbox[name='Note*'] >> visible=true"            # Note
+NOTA_NOTIFY_OWNER = "role=checkbox[name='Notify Owner'] >> visible=true"  # se desmarca siempre
 NOTA_PREFIJO_SUBJECT = "Alteryx - "  # el Subject es este prefijo + el texto de la columna D o E
 PEGA_TIMEOUT_MS = 15000        # cuánto buscar un elemento dentro de los iframes de Pega
 
@@ -602,6 +603,15 @@ def escribir(page: Page, selector: str, texto: str, paso: str) -> None:
     page.wait_for_timeout(STEP_PAUSE_MS)
 
 
+def desmarcar(page: Page, selector: str, paso: str) -> None:
+    """Desmarca la checkbox dentro del iframe de Pega."""
+    frame = buscar_frame(page, selector, PEGA_TIMEOUT_MS)
+    if frame is None:
+        raise RuntimeError(f"no apareció {paso}")
+    frame.locator(selector).uncheck()
+    page.wait_for_timeout(STEP_PAUSE_MS)
+
+
 def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_run: bool, nota: str):
     """Procesa una fila. Devuelve (estado, detalle). Lanza SkipRow si la fila no corresponde."""
     # 1. Abrir el caso desde la basket: se carga en la ventana principal
@@ -677,6 +687,7 @@ def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_ru
     texto_nota = NOTA_PREFIJO_SUBJECT + nota  # Subject y Note llevan el mismo texto
     escribir(main_page, NOTA_SUBJECT, texto_nota, "campo Subject de la nota")
     escribir(main_page, NOTA_BODY, texto_nota, "campo Note")
+    desmarcar(main_page, NOTA_NOTIFY_OWNER, "checkbox Notify Owner")
     clic(main_page, SUBMIT_BUTTON, "botón Submit de la nota")
     clic(main_page, CLOSE_BUTTON, "botón Close")
     return "OK", f"Reasignado a {destino} con nota"
