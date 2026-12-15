@@ -4,6 +4,17 @@ Recorre la basket **FX12** de Pega, caso a caso, y aplica las reglas de limpieza
 
 Hoy hay una regla. Se van a sumar más.
 
+## Fase 1: reasignar a personas
+
+Antes de la limpieza, para cada JPV de la basket FX12 (sin filtro):
+
+1. Lee el work type de la fila. Si es **Return of funds**, no se reasigna.
+2. Busca el JPV en la **primera hoja** del Excel de `RUTA_EXCEL_REASIGNACION` (JPV en columna B, owner en columna A).
+3. Si no está, o no tiene owner, o el owner no está en el listado de nombres (`listado_nombres.txt` de `asignar-casos-empleados/`), queda en la basket y se deja un mensaje en la terminal.
+4. Si pasa todo, abre el caso y lo reasigna al owner (Actions > Reassign, dropdown "operator").
+
+Después aplica el filtro de Miscellaneous y corre la fase 2.
+
 ## Regla 1: PAYPAL en Overview
 
 Para cada caso:
@@ -23,7 +34,7 @@ Para cada caso:
 Necesitás Python 3.9 o superior.
 
 ```bash
-pip install playwright
+pip install playwright openpyxl
 ```
 
 El script usa `BROWSER_CHANNEL = "msedge"`, así que no hace falta `playwright install`.

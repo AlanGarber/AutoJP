@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """
-Limpia la basket FX12 de Pega, caso a caso. No usa XLSX: recorre todos los casos de la basket.
+Limpia la basket FX12 de Pega, caso a caso. Corre en dos fases:
 
-Por cada caso:
-  1. Hace click en el JPV de la grilla. El caso se abre en la ventana principal de Pega.
-  2. Pestaña Overview: busca el texto PAYPAL en cualquier parte de la pestaña (contiene, sin distinguir
-     mayúsculas). Si no aparece, el caso se saltea sin tocarlo.
-  3. Si aparece PAYPAL:
-       a. Actions > Change case type > "Beneficiary Claims Non-Receipt" > Submit.
-       b. Actions > Reassign (o MessageAttached > Reassign), elige la work queue FXACH en "Work Queue".
-       c. Submit y Close.
+FASE 1 - reasignar a personas (basket sin filtro), para cada JPV de la basket:
+  1. Lee el work type de la fila. Si es Return of funds, no se toca.
+  2. Busca el JPV en la primera hoja del Excel de reasignación (JPV en columna B, owner en columna A).
+     Si no está, o no tiene owner, o el owner no está en el listado de nombres, no se toca.
+  3. Si pasa todo, abre el caso y lo reasigna al owner (Actions > Reassign > dropdown "operator").
 
-Antes de la primera pasada, el script hace los clicks de SSO y abre la basket FX12 (My teams > View Queue for).
-Usuario, contraseña y MFA los completás vos. Cuando se vea Pega, presioná Enter en la terminal.
+FASE 2 - limpieza (basket filtrada por Miscellaneous), para cada JPV que quedó en la basket:
+  1. Si el work type es Return of funds, no se toca.
+  2. Abre el caso y busca PAYPAL en la pestaña Overview (contiene, sin distinguir mayúsculas).
+     Si no aparece, el caso se saltea sin tocarlo.
+  3. Si aparece PAYPAL: Actions > Change case type > "Beneficiary Claims Non-Receipt" > Submit.
+     Después Actions > Reassign (o MessageAttached > Reassign), elige la work queue FXACH y Submit y Close.
+     Si Actions no tiene Change case type, reasigna directo a FXACH.
+
+Antes de empezar, el script hace los clicks de SSO. Usuario, contraseña y MFA los completás vos.
+Cuando aparezca Pega, abre la basket FX12, la maximiza y sigue solo.
 
 Uso:
-    python ui_automation.py               (recorre toda la basket)
-    python ui_automation.py --limite 1    (procesa solo los primeros N casos, para probar)
+    python ui_automation.py               (recorre toda la basket en las dos fases)
+    python ui_automation.py --limite 1    (procesa como máximo N casos por fase, para probar)
 
-Genera resultados.csv y una captura (error_fila_N.png) por cada caso que falle.
+Genera resultados.csv y una captura (error_fila_<fase>_N.png) por cada caso que falle.
 """
 
 import argparse
@@ -30,6 +35,8 @@ import sys
 import time
 from pathlib import Path
 
+from openpyxl import load_workbook
+from openpyxl.utils import column_index_from_string
 from playwright.sync_api import Page, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -38,9 +45,13 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 # Tip: `playwright codegen --channel msedge <URL>` graba los clicks y devuelve selectores.
 # =====================================================================
 APP_URL = "https://TU-APP-PEGA"
+RUTA_EXCEL_REASIGNACION = None
 try:
-    # URL real, en config_local.py (ver config_local.example.py). No se sube al repo.
-    from config_local import APP_URL
+    # URL y ruta del Excel, en config_local.py (ver config_local.example.py). No se sube al repo.
+    import config_local as _config_local
+
+    APP_URL = _config_local.APP_URL
+    RUTA_EXCEL_REASIGNACION = getattr(_config_local, "RUTA_EXCEL_REASIGNACION", None)
 except ImportError:
     pass
 
@@ -48,35 +59,12 @@ except ImportError:
 BASKET_MENU_ITEM_NAME = "My teams"                    # menuitem de la ventana principal (texto, sin el ícono)
 BASKET_QUEUE_LABEL = "View Queue for"                 # dropdown que abre la basket como popup
 BASKET_QUEUE_VALUE = "WDPCTSTWRKFX12"                 # basket FX12 (confirmado 2026-12-09)
-GRILLA_BASKET = "#PEGA_GRID4"                         # grilla de la basket (id, según codegen)
-PATRON_JPV = r"^JPV\d+-\d+$"                          # forma del JPV en la grilla, por ejemplo JPV261130-004813 (según codegen)
+PATRON_JPV = r"^JPV\d+-\d+$"                          # forma del JPV en la grilla (según codegen)
+CELDA_JPV = 'td[data-attribute-name="ID"]'            # celda del JPV en la grilla (según el HTML de la fila)
+CELDA_WORK_TYPE = 'td[data-attribute-name="Work Type"]'  # celda del work type, en la misma fila que el JPV
 POST_OPEN_CASE_PAUSE_MS = 2000                        # espera a que el caso cargue en la ventana principal
 
-# --- Regla PAYPAL ---
-TEXTO_BUSCADO = "PAYPAL"                              # texto que tiene que aparecer en la pestaña Overview
-TEXTO_SIN_MAYUSCULAS = True                           # True: "paypal", "PayPal" también cuentan
-TAB_OVERVIEW = 'text="Overview" >> visible=true'      # pestaña Overview del caso. PLACEHOLDER: confirmar con codegen
-OVERVIEW_PANEL = "role=tabpanel[name='Overview'] >> visible=true"  # contenido de Overview. PLACEHOLDER: confirmar con codegen
-CASE_TYPE_DESTINO_NOMBRE = "Beneficiary Claims Non-Receipt"        # solo para los mensajes
-CASE_TYPE_DESTINO_VALUE = "JPM-Work-Shared-WDPC-Exp-BCNR"          # VALUE de la opción en el dropdown (confirmado 2026-12-09)
-WORK_QUEUE_DESTINO = "WDPCTSXWRKFXACH"                             # work queue FXACH (confirmado 2026-12-09)
-
-# --- Caso (ventana principal, dentro de iframes PegaGadget*) ---
-ACTIONS_MENU = "role=button[name='Actions'] >> visible=true"
-CHANGE_CASE_TYPE_OPTION = "role=menuitem[name='Change case type'] >> visible=true"
-NEW_CASE_TYPE_SELECTOR = 'internal:label="Select New Case Type"i'  # dropdown del nuevo tipo (igual que en asignar-casos-empleados)
-REASSIGN_OPTION = "role=menuitem[name='Reassign'] >> visible=true"
-MESSAGE_ATTACHED_OPTIONS = (  # puede ser menuitem o botón
-    "role=menuitem[name=/^MessageAttached/i] >> visible=true",
-    "role=button[name=/^MessageAttached/i] >> visible=true",
-)
-WORK_QUEUE_SELECTOR = 'internal:label="Work Queue"i'  # dropdown de la work queue destino
-SUBMIT_BUTTON = "role=button[name='Submit'] >> visible=true"
-CLOSE_BUTTON = "role=button[name='Close'] >> visible=true"
-MENU_CHECK_MS = 2000                                  # cuánto esperar a que aparezca una opción del menú Actions
-PEGA_TIMEOUT_MS = 15000                               # cuánto buscar un elemento dentro de los iframes de Pega
-
-# --- Filtro de la basket (después de maximizar) ---
+# --- Filtro de la basket (se aplica después de la fase de reasignar) ---
 # Los selectores vienen del codegen. FILTRO_ICONO_INDEX depende del orden de las columnas de la grilla.
 FILTRO_ICONO_SELECTOR = (
     ".wk > .harnessBody > #PEGA_HARNESS > form > #HARNESS_CONTENT > .workarea-view-scroll-wrapper"
@@ -89,8 +77,45 @@ FILTRO_ICONO_INDEX = 7
 FILTRO_VALOR = "Miscellaneous"                        # checkbox del popup del filtro
 FILTRO_OK_SELECTOR = '[data-test-id="filterPopupOkButton"]'
 
+# --- Regla: work type que no se toca (ni se reasigna ni se limpia) ---
+WORK_TYPE_EXCLUIDO = "return of funds"
+
+# --- Fase 1: reasignar a personas ---
+RUTA_LISTADO = Path(__file__).resolve().parent.parent / "asignar-casos-empleados" / "listado_nombres.txt"  # el mismo que usa asignar-casos-empleados
+COL_OWNER = "A"                                       # columna con el owner en el Excel de reasignación
+COL_JPV = "B"                                         # columna con el JPV en el Excel de reasignación
+OPERATOR_LABEL = "operator"                           # dropdown del reassign donde se elige la persona
+# Nombres del Excel que no coinciden con el dropdown de la app: {nombre_en_excel: nombre_en_app}
+NAME_ALIASES = {
+    "Iara Mañani": "Iara Belen Manani",
+    "Luciana Scarone": "Luciana Veronica Scarone",
+}
+
+# --- Caso (ventana principal, dentro de iframes PegaGadget*) ---
+TAB_OVERVIEW = 'text="Overview" >> visible=true'      # pestaña Overview del caso. PLACEHOLDER: confirmar con codegen
+OVERVIEW_PANEL = "role=tabpanel[name='Overview'] >> visible=true"  # contenido de Overview. PLACEHOLDER: confirmar con codegen
+TEXTO_BUSCADO = "PAYPAL"                              # texto que tiene que aparecer en la pestaña Overview
+TEXTO_SIN_MAYUSCULAS = True                           # True: "paypal", "PayPal" también cuentan
+CASE_TYPE_DESTINO_NOMBRE = "Beneficiary Claims Non-Receipt"        # solo para los mensajes
+CASE_TYPE_DESTINO_VALUE = "JPM-Work-Shared-WDPC-Exp-BCNR"          # VALUE de la opción en el dropdown (confirmado 2026-12-09)
+WORK_QUEUE_DESTINO = "WDPCTSXWRKFXACH"                             # work queue FXACH (confirmado 2026-12-09)
+
+ACTIONS_MENU = "role=button[name='Actions'] >> visible=true"
+CHANGE_CASE_TYPE_OPTION = "role=menuitem[name='Change case type'] >> visible=true"
+NEW_CASE_TYPE_SELECTOR = 'internal:label="Select New Case Type"i'  # dropdown del nuevo tipo
+REASSIGN_OPTION = "role=menuitem[name='Reassign'] >> visible=true"
+MESSAGE_ATTACHED_OPTIONS = (  # puede ser menuitem o botón
+    "role=menuitem[name=/^MessageAttached/i] >> visible=true",
+    "role=button[name=/^MessageAttached/i] >> visible=true",
+)
+WORK_QUEUE_SELECTOR = 'internal:label="Work Queue"i'  # dropdown de la work queue destino
+SUBMIT_BUTTON = "role=button[name='Submit'] >> visible=true"
+CLOSE_BUTTON = "role=button[name='Close'] >> visible=true"
+MENU_CHECK_MS = 2000                                  # cuánto esperar a que aparezca una opción del menú Actions
+PEGA_TIMEOUT_MS = 15000                               # cuánto buscar un elemento dentro de los iframes de Pega
+
 # --- Login ---
-AUTO_SSO_CLICKS = True                                # True: el script hace los clicks de SSO. Usuario, contraseña y MFA los completás vos.
+AUTO_SSO_CLICKS = True                                # True: el script hace los clicks de SSO
 SSO_LINK_NAME = "Login with SSO"
 SSO_PROVIDER_NAME = "JPMorgan Chase (Default)"
 LOGIN_TIMEOUT_MS = 300000                             # tiempo para completar usuario, contraseña y MFA (5 min)
@@ -117,7 +142,7 @@ ANTERIOR_PAGINA_SELECTORES = (
 )
 STEP_PAUSE_MS = 500                                   # pausa breve entre pasos
 PAUSE_BETWEEN_CASES_MS = 1500                         # pausa entre un caso y el siguiente
-MAX_CASOS = 5000                                      # tope de seguridad de casos por corrida
+MAX_CASOS = 5000                                      # tope de seguridad de casos por fase
 SALIDA_CSV = "resultados.csv"
 
 # Colores para la terminal: verde = OK, amarillo = omitido, rojo = error
@@ -136,11 +161,66 @@ class SkipCase(Exception):
     """El caso no se procesa a propósito (no es un error)."""
 
 
+def to_text(value) -> str:
+    """Convierte una celda de Excel a texto. Los enteros no quedan con '.0'."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def normalizar(texto: str) -> str:
+    """Texto sin espacios de más y sin distinguir mayúsculas."""
+    return " ".join((texto or "").split()).casefold()
+
+
 def contiene_texto(texto: str, buscado: str) -> bool:
     """True si buscado aparece en texto. Sin distinguir mayúsculas si TEXTO_SIN_MAYUSCULAS."""
     if TEXTO_SIN_MAYUSCULAS:
         return buscado.casefold() in texto.casefold()
     return buscado in texto
+
+
+def es_return_of_funds(tipo: str) -> bool:
+    return normalizar(tipo) == normalizar(WORK_TYPE_EXCLUIDO)
+
+
+def cargar_listado() -> set:
+    """Nombres del listado (un nombre por línea, en la ortografía de la app). Líneas vacías y # se ignoran."""
+    if not RUTA_LISTADO.exists():
+        sys.exit(f"Falta el listado de nombres: {RUTA_LISTADO}")
+    nombres = set()
+    for linea in RUTA_LISTADO.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if linea and not linea.startswith("#"):
+            nombres.add(linea)
+    log.info("Listado de nombres: %d nombres", len(nombres))
+    return nombres
+
+
+def cargar_owners() -> dict:
+    """Lee la primera hoja del Excel de reasignación. Devuelve {JPV: owner}. Si un JPV se repite, vale la primera fila."""
+    if not RUTA_EXCEL_REASIGNACION:
+        sys.exit("Falta RUTA_EXCEL_REASIGNACION en config_local.py")
+    ruta = Path(RUTA_EXCEL_REASIGNACION)
+    if not ruta.exists():
+        sys.exit(f"No encuentro el Excel de reasignación: {ruta}")
+    idx_owner = column_index_from_string(COL_OWNER) - 1
+    idx_jpv = column_index_from_string(COL_JPV) - 1
+    wb = load_workbook(ruta, read_only=True, data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        owners = {}
+        for fila in ws.iter_rows(min_row=2, values_only=True):
+            jpv = to_text(fila[idx_jpv]) if len(fila) > idx_jpv else ""
+            owner = to_text(fila[idx_owner]) if len(fila) > idx_owner else ""
+            if jpv and jpv not in owners:
+                owners[jpv] = owner
+    finally:
+        wb.close()
+    log.info("Excel de reasignación: %d JPV", len(owners))
+    return owners
 
 
 def login_sso(page: Page) -> None:
@@ -257,27 +337,24 @@ def ir_a_primera_pagina(basket: Page) -> None:
 def primer_jpv_no_procesado(basket: Page, procesados: set):
     """Devuelve (jpv, elemento) del primer caso visible de la página actual que no se procesó, o None.
 
-    Busca el texto JPV dentro de la grilla de la basket (en la página y en sus iframes).
+    El JPV está en la celda de ID de cada fila de la grilla (en la página o en sus iframes).
     """
     patron = re.compile(PATRON_JPV)
     for frame in basket.frames:
         try:
-            grilla = frame.locator(GRILLA_BASKET)
-            if grilla.count() == 0:
-                continue
-            celdas = grilla.get_by_text(patron)
+            celdas = frame.locator(CELDA_JPV)
             for indice in range(celdas.count()):
                 celda = celdas.nth(indice)
                 jpv = (celda.text_content() or "").strip()
-                if jpv and jpv not in procesados and celda.is_visible():
-                    return jpv, celda
+                if patron.match(jpv) and jpv not in procesados and celda.is_visible():
+                    return jpv, celda.locator("div").first
         except Exception:  # noqa: BLE001 - un frame que cambió no corta la búsqueda
             continue
     return None
 
 
 def siguiente_caso(basket: Page, procesados: set):
-    """Recorre la basket desde la página 1 y devuelve (jpv, link) del primer caso no procesado.
+    """Recorre la basket desde la página 1 y devuelve (jpv, elemento) del primer caso no procesado.
 
     Baja la grilla en pasos chicos y pasa de página hasta la última. Devuelve None si no quedan casos.
     """
@@ -296,6 +373,12 @@ def siguiente_caso(basket: Page, procesados: set):
         if not ir_a_siguiente_pagina(basket):
             break
     return None
+
+
+def tipo_de_trabajo(elemento) -> str:
+    """Work type de la fila del elemento (la celda Work Type está en el mismo tr que el JPV)."""
+    fila = elemento.locator("xpath=ancestor::tr[1]")
+    return (fila.locator(CELDA_WORK_TYPE).first.text_content() or "").strip()
 
 
 def buscar_frame(page: Page, selector: str, timeout_ms: int):
@@ -330,17 +413,20 @@ def clic(page: Page, selector: str, paso: str) -> None:
     page.wait_for_timeout(STEP_PAUSE_MS)
 
 
-def aplicar_filtro_miscellaneous(basket: Page) -> None:
-    """Filtra la basket por Miscellaneous: abre el filtro, marca el checkbox y confirma con OK."""
-    basket.locator(FILTRO_ICONO_SELECTOR).nth(FILTRO_ICONO_INDEX).click()
-    basket.wait_for_timeout(STEP_PAUSE_MS)
-    basket.get_by_role("checkbox", name=FILTRO_VALOR).check()
-    basket.locator(FILTRO_OK_SELECTOR).click()
-    basket.wait_for_timeout(PAGINA_ESPERA_MS)
+def valor_opcion(select, nombre: str) -> str:
+    """Value de la opción del dropdown cuyo texto es el nombre, sin distinguir mayúsculas ni espacios de más."""
+    patron = re.compile(r"^\s*" + r"\s+".join(re.escape(p) for p in nombre.split()) + r"\s*$", re.IGNORECASE)
+    opcion = select.locator("option").filter(has_text=patron).first
+    try:
+        opcion.wait_for(state="attached", timeout=PEGA_TIMEOUT_MS)
+    except PlaywrightTimeoutError:
+        primeras = select.evaluate("s => Array.from(s.options).map(o => o.textContent.trim()).slice(0, 10)")
+        raise ValueError(f"no encontré '{nombre}' en el dropdown (primeras opciones: {primeras})")
+    return opcion.get_attribute("value") or opcion.text_content().strip()
 
 
 def abrir_basket(main_page: Page) -> Page:
-    """My teams > View Queue for. La basket se abre como popup y se devuelve esa página."""
+    """My teams > View Queue for. La basket se abre como popup: la maximiza y le aplica el zoom."""
     main_page.get_by_role("menuitem", name=re.compile(BASKET_MENU_ITEM_NAME)).click()
     main_page.wait_for_timeout(STEP_PAUSE_MS)
     selector = f'internal:label="{BASKET_QUEUE_LABEL}"i'
@@ -355,13 +441,21 @@ def abrir_basket(main_page: Page) -> Page:
     basket = popup_info.value
     basket.wait_for_load_state()
     maximizar_ventana(basket)
-    aplicar_filtro_miscellaneous(basket)
     aplicar_zoom_basket(basket)
     return basket
 
 
+def aplicar_filtro_miscellaneous(basket: Page) -> None:
+    """Filtra la basket por Miscellaneous: abre el filtro, marca el checkbox y confirma con OK."""
+    basket.locator(FILTRO_ICONO_SELECTOR).nth(FILTRO_ICONO_INDEX).click()
+    basket.wait_for_timeout(STEP_PAUSE_MS)
+    basket.get_by_role("checkbox", name=FILTRO_VALOR).check()
+    basket.locator(FILTRO_OK_SELECTOR).click()
+    basket.wait_for_timeout(PAGINA_ESPERA_MS)
+
+
 def abrir_sesion(p):
-    """Abre el navegador, hace el login y deja lista la basket FX12. Devuelve (browser, main_page, basket)."""
+    """Abre el navegador, hace el login y abre la basket FX12. Devuelve (browser, main_page, basket)."""
     args = ["--start-maximized"] if MAXIMIZAR_VENTANA else []
     browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=args)
     context = browser.new_context(no_viewport=MAXIMIZAR_VENTANA)
@@ -376,13 +470,76 @@ def abrir_sesion(p):
     return browser, main_page, basket
 
 
-def procesar_caso(main_page: Page, link):
-    """Procesa un caso abierto desde la basket. Devuelve (estado, detalle). Lanza SkipCase si no tiene PAYPAL."""
-    link.click()
+def diagnosticar_basket(basket: Page) -> None:
+    """Muestra qué ve el script en la basket cuando no encuentra JPV. Sirve para depurar."""
+    for indice, frame in enumerate(basket.frames):
+        try:
+            celdas = frame.locator(CELDA_JPV).count()
+            log.info("Frame %d: celdas de JPV (%s)=%d", indice, CELDA_JPV, celdas)
+        except Exception as error:  # noqa: BLE001
+            log.info("Frame %d: no pude leerlo (%s)", indice, error)
+    try:
+        basket.screenshot(path="diagnostico_basket.png")
+        log.info("Captura de la basket guardada en diagnostico_basket.png")
+    except Exception as error:  # noqa: BLE001
+        log.info("No pude guardar la captura de la basket (%s)", error)
+
+
+def reasignar_a_persona(main_page: Page, elemento, owner: str) -> None:
+    """Abre el caso y lo reasigna a la persona del dropdown "operator". Submit y Close al final."""
+    elemento.click()
     main_page.bring_to_front()
     main_page.wait_for_timeout(POST_OPEN_CASE_PAUSE_MS)
 
-    # 1. Regla PAYPAL: el texto tiene que estar en la pestaña Overview
+    clic(main_page, ACTIONS_MENU, "botón Actions")
+    if buscar_frame(main_page, REASSIGN_OPTION, MENU_CHECK_MS) is None:
+        # Reassign está dentro de MessageAttached: se pasa el mouse para abrir el submenú; si no abre, se clickea.
+        message = primera_opcion_visible(main_page, MESSAGE_ATTACHED_OPTIONS, MENU_CHECK_MS)
+        if message is None:
+            raise RuntimeError("no apareció Reassign ni MessageAttached en el menú Actions")
+        frame = buscar_frame(main_page, message, PEGA_TIMEOUT_MS)
+        frame.locator(message).hover()
+        main_page.wait_for_timeout(STEP_PAUSE_MS)
+        if buscar_frame(main_page, REASSIGN_OPTION, MENU_CHECK_MS) is None:
+            frame.locator(message).click()
+            main_page.wait_for_timeout(STEP_PAUSE_MS)
+            if buscar_frame(main_page, REASSIGN_OPTION, MENU_CHECK_MS) is None:
+                raise RuntimeError("no apareció Reassign dentro de MessageAttached, ni con hover ni con click")
+    clic(main_page, REASSIGN_OPTION, "opción Reassign")
+
+    frame = buscar_frame(main_page, f'internal:label="{OPERATOR_LABEL}"i', PEGA_TIMEOUT_MS)
+    if frame is None:
+        raise RuntimeError(f"no apareció el dropdown '{OPERATOR_LABEL}'")
+    operador = frame.get_by_label(OPERATOR_LABEL)
+    operador.select_option(value=valor_opcion(operador, owner))
+    main_page.wait_for_timeout(STEP_PAUSE_MS)
+
+    clic(main_page, SUBMIT_BUTTON, "botón Submit (reasignación a persona)")
+    clic(main_page, CLOSE_BUTTON, "botón Close")
+
+
+def accion_reasignar(main_page: Page, elemento, jpv: str, owners: dict, listado: set):
+    """Fase 1: reasigna el caso al owner del Excel, si corresponde. Lanza SkipCase si no se toca."""
+    if es_return_of_funds(tipo_de_trabajo(elemento)):
+        raise SkipCase("Return of funds: no se reasigna")
+    if jpv not in owners:
+        raise SkipCase("no está en el Excel de reasignación")
+    owner = NAME_ALIASES.get(owners[jpv], owners[jpv]).strip()
+    if not owner:
+        raise SkipCase("sin owner en el Excel")
+    if owner not in listado:
+        raise SkipCase(f"el owner no está en el listado de nombres ({owner})")
+    reasignar_a_persona(main_page, elemento, owner)
+    return "OK", f"reasignado a {owner}"
+
+
+def procesar_caso(main_page: Page, elemento):
+    """Fase 2: regla PAYPAL sobre un caso abierto desde la basket. Devuelve (estado, detalle). Lanza SkipCase si no tiene PAYPAL."""
+    elemento.click()
+    main_page.bring_to_front()
+    main_page.wait_for_timeout(POST_OPEN_CASE_PAUSE_MS)
+
+    # 1. El texto tiene que estar en la pestaña Overview
     clic(main_page, TAB_OVERVIEW, "pestaña Overview")
     frame = buscar_frame(main_page, OVERVIEW_PANEL, PEGA_TIMEOUT_MS)
     if frame is None:
@@ -440,102 +597,106 @@ def procesar_caso(main_page: Page, link):
     return "OK", f"Reasignado a {WORK_QUEUE_DESTINO} (sin cambio de case type)"
 
 
+def accion_limpieza(main_page: Page, elemento, jpv: str):
+    """Fase 2: la regla PAYPAL, salvo Return of funds."""
+    if es_return_of_funds(tipo_de_trabajo(elemento)):
+        raise SkipCase("Return of funds: no se toca")
+    return procesar_caso(main_page, elemento)
+
+
 def imprimir(n: int, jpv: str, estado: str, detalle: str) -> None:
     color = {"OK": GREEN, "ERROR": RED}.get(estado, YELLOW)
-    if estado == "OK":
-        # El JPV queda en la terminal para cada caso reasignado a FXACH
-        print(f"{color}{estado} - caso {n}: {jpv} reasignado a FXACH{RESET}")
-        return
-    print(f"{color}{estado} - caso {n}: {detalle}{RESET}")
+    print(f"{color}{estado} - caso {n} - {jpv}: {detalle}{RESET}")
+
+
+def recorrer_fase(nombre: str, main_page: Page, basket: Page, limite, accion) -> list:
+    """Recorre la basket caso a caso aplicando accion. Cada caso se procesa una sola vez por fase."""
+    resultados = []
+    procesados = set()
+    n = 0
+    while len(procesados) < MAX_CASOS:
+        if basket.is_closed():
+            log.error("La basket se cerró. Fase %s cortada.", nombre)
+            break
+        if limite is not None and n >= limite:
+            break
+        basket.bring_to_front()
+        encontrado = siguiente_caso(basket, procesados)
+        if encontrado is None:
+            log.info("Fase %s: no quedan casos por procesar en la basket.", nombre)
+            if n == 0:
+                diagnosticar_basket(basket)
+            break
+        jpv, elemento = encontrado
+        procesados.add(jpv)
+        n += 1
+        try:
+            estado, detalle = accion(main_page, elemento, jpv)
+        except SkipCase as e:
+            estado, detalle = "OMITIDA", str(e)
+        except Exception as e:  # noqa: BLE001
+            estado, detalle = "ERROR", str(e).splitlines()[0][:200]
+            try:
+                main_page.screenshot(path=f"error_fila_{nombre}_{n}.png")
+            except Exception:  # noqa: BLE001
+                pass
+        resultados.append((nombre, n, jpv, estado, detalle))
+        imprimir(n, jpv, estado, detalle)
+        main_page.wait_for_timeout(PAUSE_BETWEEN_CASES_MS)
+    return resultados
+
+
+def recorrer_basket(limite, owners: dict, listado: set) -> list:
+    """Abre la sesión y corre las dos fases. Devuelve la lista de resultados."""
+    resultados = []
+    with sync_playwright() as p:
+        browser, main_page, basket = abrir_sesion(p)
+        try:
+            log.info("Fase 1: reasignar a personas del listado (basket sin filtro).")
+            resultados += recorrer_fase(
+                "reasignar", main_page, basket, limite,
+                lambda mp, el, jpv: accion_reasignar(mp, el, jpv, owners, listado),
+            )
+            log.info("Fase 2: filtro Miscellaneous y limpieza PAYPAL.")
+            basket.bring_to_front()
+            aplicar_filtro_miscellaneous(basket)
+            resultados += recorrer_fase("limpieza", main_page, basket, limite, accion_limpieza)
+        finally:
+            browser.close()
+    return resultados
 
 
 def guardar_resultados(resultados: list) -> None:
     """Escribe el CSV de resultados. Se llama también si la corrida se corta a mitad."""
     with Path(SALIDA_CSV).open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["caso", "JPV", "estado", "detalle"])
+        w.writerow(["fase", "caso", "JPV", "estado", "detalle"])
         w.writerows(resultados)
 
 
 def mostrar_resumen(resultados: list) -> None:
     total = {}
     for r in resultados:
-        total[r[2]] = total.get(r[2], 0) + 1
+        clave = f"{r[0]}:{r[3]}"
+        total[clave] = total.get(clave, 0) + 1
     log.info("Resumen: %s. Detalle en %s", total, SALIDA_CSV)
 
 
-def diagnosticar_basket(basket: Page) -> None:
-    """Muestra qué ve el script en la basket cuando no encuentra JPV. Sirve para depurar."""
-    patron = re.compile(PATRON_JPV)
-    for indice, frame in enumerate(basket.frames):
-        try:
-            grillas = frame.locator(GRILLA_BASKET).count()
-            textos = frame.get_by_text(patron).count()
-            log.info("Frame %d: grillas %s=%d, textos con forma de JPV=%d", indice, GRILLA_BASKET, grillas, textos)
-        except Exception as error:  # noqa: BLE001
-            log.info("Frame %d: no pude leerlo (%s)", indice, error)
-    try:
-        basket.screenshot(path="diagnostico_basket.png")
-        log.info("Captura de la basket guardada en diagnostico_basket.png")
-    except Exception as error:  # noqa: BLE001
-        log.info("No pude guardar la captura de la basket (%s)", error)
-
-
-def recorrer_basket(limite) -> list:
-    """Abre la sesión y procesa los casos de la basket uno por uno. Devuelve la lista de resultados."""
-    resultados = []
-    procesados = set()
-    with sync_playwright() as p:
-        browser, main_page, basket = abrir_sesion(p)
-        try:
-            n = 0
-            while len(procesados) < MAX_CASOS:
-                if basket.is_closed():
-                    log.error("La basket se cerró. Corrida cortada.")
-                    break
-                if limite is not None and n >= limite:
-                    break
-                basket.bring_to_front()
-                encontrado = siguiente_caso(basket, procesados)
-                if encontrado is None:
-                    log.info("No quedan casos por procesar en la basket.")
-                    if n == 0:
-                        diagnosticar_basket(basket)
-                    break
-                jpv, link = encontrado
-                procesados.add(jpv)
-                n += 1
-                try:
-                    estado, detalle = procesar_caso(main_page, link)
-                except SkipCase as e:
-                    estado, detalle = "OMITIDA", str(e)
-                except Exception as e:  # noqa: BLE001
-                    estado, detalle = "ERROR", str(e).splitlines()[0][:200]
-                    try:
-                        main_page.screenshot(path=f"error_fila_{n}.png")
-                    except Exception:  # noqa: BLE001
-                        pass
-                resultados.append((n, jpv, estado, detalle))
-                imprimir(n, jpv, estado, detalle)
-                main_page.wait_for_timeout(PAUSE_BETWEEN_CASES_MS)
-        finally:
-            browser.close()
-    return resultados
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Limpia la basket FX12 de Pega, caso a caso (regla PAYPAL).")
+    parser = argparse.ArgumentParser(description="Limpia la basket FX12 de Pega: reasignar a personas y regla PAYPAL.")
     parser.add_argument("--limite", type=int, default=None,
-                        help="procesar solo los primeros N casos (para probar)")
+                        help="procesar como máximo N casos por fase (para probar)")
     args = parser.parse_args()
     if args.limite is not None and args.limite < 1:
         sys.exit("--limite tiene que ser 1 o más")
 
-    log.info("Basket FX12. Regla: %s en Overview -> %s -> %s",
-             TEXTO_BUSCADO, CASE_TYPE_DESTINO_NOMBRE, WORK_QUEUE_DESTINO)
+    owners = cargar_owners()
+    listado = cargar_listado()
+    log.info("Basket FX12. Work type excluido: %s. Limpieza: %s en Overview -> %s -> %s",
+             WORK_TYPE_EXCLUIDO, TEXTO_BUSCADO, CASE_TYPE_DESTINO_NOMBRE, WORK_QUEUE_DESTINO)
     resultados = []
     try:
-        resultados = recorrer_basket(args.limite)
+        resultados = recorrer_basket(args.limite, owners, listado)
     finally:
         guardar_resultados(resultados)
         mostrar_resumen(resultados)
