@@ -224,13 +224,13 @@ def read_rows(path: Path, failed: bool = False, tarde: bool = False):
                      f"ni {PRIOR_CASES_SHEET!r}. Hojas encontradas: {', '.join(wb.sheetnames)}")
         # Corrida de las 18 hs (--corrida tarde): Cases Distribution también se filtra por el listado. Al mediodía no.
         filtra_distribucion = tarde and not failed and hoja is not None
-        listado = cargar_listado() if (con_prior or filtra_distribucion) else set()
+        listado = cargar_listado() if (con_prior or filtra_distribucion or failed) else set()
         rows = []
         if con_prior:
             rows.extend(_leer_prior_cases(wb[PRIOR_CASES_SHEET], listado))
         if hoja is not None:
             log.info("Usando la hoja '%s'", hoja)
-            rows.extend(_leer_distribucion(wb[hoja], failed, listado if filtra_distribucion else None))
+            rows.extend(_leer_distribucion(wb[hoja], failed, listado if (filtra_distribucion or failed) else None))
         return rows
     finally:
         wb.close()
@@ -667,7 +667,7 @@ def guardar_resultados(results: list, destino: Path = Path(RESULTADOS_CSV), impr
 
 def procesar_filas(rows: list, failed: bool, results: list, todos_los_tipos: bool = False, mediodia: bool = False) -> None:
     """Abre un navegador, hace el login y procesa las filas. Va agregando a results."""
-    listado = set() if failed else cargar_listado()
+    listado = cargar_listado()  # failed también se filtra por el listado: solo se revisan los owners que están en él (2026-12-15)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=["--start-maximized"])
         page = browser.new_page(no_viewport=True)
@@ -842,9 +842,6 @@ def main() -> None:
         sys.exit("--instancias tiene que ser 1 o más")
 
     failed = FAILED_FILE_MARK in xlsx_path.name.casefold()
-    if failed:  # suspendido (2026-12-11, pedido por Alan): el archivo failed no se revisa
-        log.warning("Archivo failed suspendido: no se procesa.")
-        return
     todos_los_tipos = xlsx_path.name.casefold() == ARCHIVO_TODOS_LOS_TIPOS
     if todos_los_tipos:
         log.info("Distribution.xlsx: se asignan todos los tipos de caso para AUTOCV, FX ChaseTr e iFX")
