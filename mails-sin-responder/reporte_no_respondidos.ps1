@@ -238,7 +238,10 @@ function Get-ConversationKey($mail) {
 
 
 function Get-ClaveJPVAsunto($asunto) {
-    if ([string]$asunto -match '(?i)JPV\d+-\d+') { return $matches[0].ToUpperInvariant() }
+    # Busca el JPV en cualquier parte del texto. Tolera espacios alrededor del guion y guiones tipográficos (–, ‐, etc.).
+    # Devuelve la forma canónica JPVnnnnnn-nnnnnn, o $null si no hay JPV.
+    $m = [regex]::Match([string]$asunto, '(?i)JPV\s*(\d+)\s*[\-\u2010\u2011\u2012\u2013\u2014\u2212]\s*(\d+)')
+    if ($m.Success) { return ('JPV{0}-{1}' -f $m.Groups[1].Value, $m.Groups[2].Value) }
     return $null
 }
 
@@ -258,7 +261,7 @@ function Get-MapaJPV($ruta, $colJPV, $colAssignee) {
         while (-not $parser.EndOfData) {
             $campos = $parser.ReadFields()
             if ($campos.Count -lt $colAssignee) { continue }
-            $jpv = ([string]$campos[$colJPV - 1]).Trim().ToUpperInvariant()
+            $jpv = Get-ClaveJPVAsunto $campos[$colJPV - 1]
             $assignee = ([string]$campos[$colAssignee - 1]).Trim()
             if (-not $jpv -or -not $assignee) { continue }
             if (-not $mapa.ContainsKey($jpv)) { $mapa[$jpv] = $assignee }
