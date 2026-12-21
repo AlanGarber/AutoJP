@@ -176,7 +176,8 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - La lista de SharePoint es una página `.aspx`. La URL y el acceso van en `config_local.py`, no en el repo. Pendiente: URL y cómo leer la lista.
 
 ### Confirmaciones (2026-12-21)
-- Return of funds sigue sin reasignarse a persona (fase 1).
+- Statement Credit y Return of funds quedan fuera de la reasignación a persona (fase 1). Con estos casos solo se dejan notas (2026-12-21, pedido por Alan).
+- La regla de CIG/CAW a FX13 aplica a todos los casos, no solo a Statement Credit y Return of funds (2026-12-21, pedido por Alan).
 - Statement Credit y Return of funds con PAYPAL en Overview van directo a FX13, sin cambio de case type ni FXACH.
 - Las notas de monto y de cliente especial dejan el caso en la basket.
 - Los nombres de la lista de SharePoint se comparan con la primera fila de Parties por contiene. Pendiente: confirmar la tabla de SharePoint y la fila de Parties con codegen.
