@@ -15,27 +15,27 @@ Repositorio de automatizaciones para el flujo diario del equipo. Cada automatiza
 
 ### 1. Requisitos
 
-- Python 3.9 o superior. Verificalo con `python --version`.
-- Edge o Chrome instalados. Las automatizaciones de Pega usan `msedge` por defecto.
-- Acceso a la app de Pega desde la red corporativa o la VPN.
-- Clonar el repo con `git clone`, no con ZIP:
+1. Abrir el dev shell.
+2. Ejecutar `ds tool install python3.15`: instala Python 3.15 en el dev shell.
+3. Ejecutar:
 
-  ```
-  git clone https://github.com/AlanGarber/AutoJP.git
-  cd AutoJP
-  ```
+   ```
+   cd "C:\Users\SID\OneDrive - JPMorgan Chase\Desktop"
+   git clone https://github.com/AlanGarber/AutoJP.git
+   cd AutoJP
+   ```
+
+   `cd` (primera línea) ubica la terminal en el Escritorio. `git clone` descarga el repo. `cd AutoJP` entra a su carpeta, desde donde se corren los comandos.
 
 ### 2. Dependencias de Python
 
-Desde la carpeta raíz del repo:
-
 ```
+cd "C:\Users\SID\OneDrive - JPMorgan Chase\Desktop"
 pip install playwright openpyxl
 ```
 
-- `playwright install chromium` **no hace falta** mientras `BROWSER_CHANNEL` sea `"msedge"` o `"chrome"`, que es el valor por defecto en las tres automatizaciones de Pega. Solo corrélo si cambiás `BROWSER_CHANNEL` a `None`.
-- `outlook` no usa pip: necesita PowerShell y Outlook de escritorio.
-- Si `pip` o `playwright install` fallan por la red corporativa, pedí a IT la dirección del proxy y configurala con `$env:HTTPS_PROXY="http://PROXY:PUERTO"` (PowerShell) antes de reintentar.
+- `cd`: ubica la terminal en el Escritorio.
+- `pip install playwright openpyxl`: instala Playwright, que maneja el navegador, y openpyxl, que lee los XLSX.
 
 ### 3. Archivos locales: copiar, completar y no subir
 
@@ -58,14 +58,6 @@ Notas:
 - En `mails-sin-responder`, guardá los `.ps1` con codificación **UTF-8 con BOM** (en el Bloc de notas: **Guardar como > Codificación: UTF-8 con BOM**). Los `.example` ya vienen así.
 - Los `.ps1` de `mails-sin-responder` van en la misma carpeta que `reporte_no_respondidos.ps1`.
 - Si una ruta de red cambia, actualizala en el `_local` correspondiente. No hace falta tocar el script.
-
-### 4. Verificar la instalación
-
-```
-python autojp.py list
-```
-
-Tiene que mostrar las cuatro automatizaciones. Después, probá cada una con un caso de prueba antes de usarla en el día a día (ver las secciones de abajo).
 
 ## Correr las automatizaciones
 
