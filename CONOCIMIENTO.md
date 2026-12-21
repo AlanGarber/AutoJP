@@ -23,7 +23,7 @@ Automatizar tareas repetitivas del flujo diario del equipo, con UI web (Playwrig
 
 ## 3. asignar-casos-empleados
 
-- Ejecución en paralelo (2026-11-25): `INSTANCIAS = 2` (`--instancias N` para cambiar). El script reparte las filas en tramos contiguos y lanza una instancia por tramo, cada una con su ventana de Edge, con `ESPERA_ENTRE_INSTANCIAS_MS` entre arranques. Cada instancia escribe `resultados_parteK.csv` y al final se unen en `resultados.csv`. Pendiente: confirmar en la VDI que PRPC acepta dos sesiones del mismo operador.
+- Ejecución en paralelo (2026-11-25): `INSTANCIAS = 10` desde 2026-12-21 (antes 2; `--instancias N` para cambiar). El script reparte las filas en tramos contiguos y lanza una instancia por tramo, cada una con su ventana de Edge, con `ESPERA_ENTRE_INSTANCIAS_MS` entre arranques. Cada instancia escribe `resultados_parteK.csv` y al final se unen en `resultados.csv`. PRPC acepta varias sesiones del mismo operador (confirmado por Alan el 2026-12-21).
 
 ### Qué hace
 Por cada fila del XLSX, busca el JPV en la search bar y reasigna el caso al assignee indicado.
@@ -134,7 +134,8 @@ Estados: `SIMULADO` (DRY_RUN), `OK`, `ERROR`, `OMITIDA` (owner distinto de `FX12
 - `FORMATOS["anterior"]["caso_especial_activo"] = False`: pausa del caso "To check" (formato anterior). Decidido el 2026-11-18 para testear.
 - Ventana maximizada (2026-11-18): con el navegador en tamaño chico no aparece el dropdown **View Queue for**. Por eso el script abre el navegador maximizado (`MAXIMIZAR_VENTANA = True`).
 - Grilla de la basket (2026-11-18): tiene muchos JPV y hay que bajar para verlos. El scroll se hace por JavaScript sobre los contenedores con scroll, no con la rueda del mouse (la rueda no llegaba a la grilla). Desde 2026-11-18 recorre la grilla desde arriba en pasos chicos y revisa después de cada paso hasta el final; se probó sobre una grilla de prueba local. El click va sobre el link visible del JPV (no sobre el elemento número 2, que puede no ser el visible). El script busca bajando y, si no aparece, desde el inicio. La basket se maximiza por CDP (`Browser.setWindowBounds`). Pendiente de verificar contra Pega.
-- Multiinstancias (2026-12-02): igual que en la A, `INSTANCIAS = 2` (`--instancias N`). Cada ventana de Edge hace su propio login y procesa un tramo contiguo del XLSX. Las instancias hijas esperan el menú de Pega en vez de pedir Enter en la terminal. Pendiente: confirmar en la VDI que PRPC acepta dos sesiones del mismo operador.
+- Multiinstancias (2026-12-02): igual que en la A, `INSTANCIAS = 10` desde 2026-12-21 (antes 2; `--instancias N`). Cada ventana de Edge hace su propio login y procesa un tramo contiguo del XLSX. Las instancias hijas esperan el menú de Pega en vez de pedir Enter en la terminal. PRPC acepta varias sesiones del mismo operador (confirmado por Alan el 2026-12-21).
+- `DRY_RUN = False` se mantiene (confirmado por Alan el 2026-12-21).
 - Instrucciones (2026-11-19): `INSTRUCCIONES.MD` cubre las dos automatizaciones, cada una en su sección. La B (reasignar-casos-pega-lob) tiene instrucciones de uso diario, separadas de la A.
 - Excel (2026-11-19): el XLSX se lee directo de la carpeta de red del equipo, sin copiarlo a la carpeta del script. Desde 2026-12-02 las rutas van en `XLSX_RUTAS` de `config_local.py` (una por formato) y no se suben al repo. `anterior` y `nuevo` eligen archivo y formato; con una ruta, se usa `--formato` (por defecto, `FORMATO_DEFAULT`). Sin argumento, se usa `XLSX_RUTA`.
 - Actions (2026-11-23): en la automatización B, si Reassign no está en el menú, primero se prueba **MessageAttached** (Reassign dentro), y después **Perform research**. Mismo orden que en la A, pedido por Alan. Finalizar sigue igual: Submit y Close.
@@ -257,6 +258,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 - **Outlook:** `mails-sin-responder` se creó y se revisó su código. Quedó como solo lectura.
 - **Instrucciones para el equipo:** se quitó la opción de ZIP. Se usa solo `git clone`.
 - **2026-12-21, todas las automatizaciones:** decisión de usar un solo runner en Python que lance cada automatización desde un punto de entrada. Objetivo: bajar la cantidad de corridas. Todavía no hay código; el diseño va antes de tocar los scripts.
+- **2026-12-21, asignar-casos-empleados y reasignar-casos-pega-lob:** `INSTANCIAS = 10` y `DRY_RUN = False` en el código. El cambio de código (sin commit todavía) espera pedido explícito de Alan para commitear. `limpieza-fx12` no tiene instancias; `mails-sin-responder` es PowerShell y no aplica.
 
 ## 9. Pendientes abiertos
 
