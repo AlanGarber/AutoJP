@@ -456,15 +456,23 @@ function Get-ResponsableHorario($casilla, $fecha) {
 }
 
 
+function Test-VentanaMailboxArg($fecha) {
+    # Hora argentina: desde las 13 inclusive hasta las 19 exclusive.
+    $zona = [TimeZoneInfo]::FindSystemTimeZoneById('Argentina Standard Time')
+    $hora = [TimeZoneInfo]::ConvertTime([datetime]$fecha, $zona).TimeOfDay
+    return ($hora -ge [timespan]'13:00' -and $hora -lt [timespan]'19:00')
+}
+
+
 function Get-Asignado($r, $casilla) {
-    # Sin JPV en el asunto: si el mail cae en un bloque del horario, se muestra el responsable de ese bloque.
+    # Sin JPV en el asunto: según la hora argentina de recepción. De 13 a 19 es "Mailbox Arg"; fuera de ese horario, "Mailbox Mumbai".
     # Con JPV: el assignee del Excel tiene prioridad. Solo si ese assignee es una cola se mira el horario.
+    if (-not $r.JPV) {
+        if (Test-VentanaMailboxArg $r.Recibido) { return 'Mailbox Arg' }
+        return 'Mailbox Mumbai'
+    }
     $responsableHorario = Get-ResponsableHorario $casilla $r.Recibido
     $hayResponsable = $responsableHorario -and $responsableHorario -ne 'Fuera de horario' -and $responsableHorario -ne 'Sin responsable en el horario'
-    if (-not $r.JPV) {
-        if ($hayResponsable) { return $responsableHorario }
-        return 'Sin JPV en el asunto'
-    }
     if ($MapaJPV.Count -eq 0) { return '' }
     if (-not $MapaJPV.ContainsKey($r.JPV)) { return 'JPV no encontrado' }
     $assignee = $MapaJPV[$r.JPV]
