@@ -166,6 +166,15 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Después se aplica el filtro de Miscellaneous y corre la limpieza PAYPAL sobre lo que quedó.
 - El Excel y su ruta van en `config_local.py` (no se sube).
 
+### Reglas nuevas (2026-12-21)
+- Se entra a los casos con Work Type `Statement Credit` o `Return of funds`, y a ellos se les aplican las reglas de abajo. Pendiente: si Return of funds sigue fuera de la reasignación a persona, y cómo entra a la limpieza PAYPAL.
+- FXPM Txn: si aparece `CIG` o `CAW` como palabra completa, en mayúsculas, el caso va a la work queue `WDPCTSRWRKFX13`. Tiene prioridad sobre PAYPAL, sin cambio de case type (pedido por Alan).
+- GFP Txn: si un monto en USD es mayor o igual a 50,000.00, se deja una nota con Subject y Note `Over 50,000.00/USD`. El monto se lee del texto de la pestaña (`Debit Amount` / `Credit Amount`, formato `50,000.00/USD`).
+- Parties, primera fila de la grilla: si el nombre de un cliente de la lista de SharePoint (columna `Client Full Name`) está contenido en el texto de esa fila, se deja una nota con Subject `Special client` y Note `Special Client`. Coincidencia por contiene, sin distinguir mayúsculas.
+- Las notas usan el mismo flujo que la automatización de reasignar, y el caso queda en la basket. Si un caso cumple varias reglas de nota, se dejan todas.
+- Mini informe al final: solo en la terminal, con JPV y acción realizada.
+- La lista de SharePoint es una página `.aspx`. La URL y el acceso van en `config_local.py`, no en el repo. Pendiente: URL y cómo leer la lista.
+
 ### Valores confirmados (2026-12-09)
 - Basket FX12 (`View Queue for`): `WDPCTSTWRKFX12`.
 - Work queue FXACH: `WDPCTSXWRKFXACH`.
@@ -184,6 +193,7 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Confirmar si Return of funds también se excluye de la limpieza PAYPAL. Hoy el código lo excluye (supuesto, sin confirmar).
 - Probar la fase de reasignar en la VDI con `--limite 1` y revisar que el Excel (columnas A y B, primera hoja) se lea bien.
 - Alan tiene que poner la ruta real del Excel de reasignación en `config_local.py` (`RUTA_EXCEL_REASIGNACION`).
+- Definir cómo queda PAYPAL en Statement Credit y Return of funds. Alan dijo que si es PAYPAL va directo a FX13 (pendiente de confirmar).
 
 ## 5. mails-sin-responder
 
