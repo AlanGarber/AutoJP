@@ -15,7 +15,7 @@ Repositorio de automatizaciones para el flujo diario del equipo. Cada automatiza
 
 ### 1. Requisitos y dependencias
 
-1. Abrir el dev shell.
+1. Abrir el dev shell. Se encuentra como cualquier app de Windows: buscalo en el menú Inicio.
 2. Ejecutar `ds tool install python3.15`: instala Python 3.15 en el dev shell.
 3. Ejecutar:
 
