@@ -263,6 +263,7 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 ## 9. Pendientes abiertos
 
 ### Runner único (2026-12-21)
+- Envoltorio `autojp.py` en la raíz (2026-12-21): lanza cada automatización desde su carpeta, con `python autojp.py <job> [args]`. Jobs: `asignar`, `reasignar`, `limpieza`, `outlook`. No cambia los scripts. Falta probarlo en la VDI, sobre todo `outlook` (PowerShell).
 - Decidir si el runner comparte la sesión del navegador entre automatizaciones. Hoy cada script hace su propio login SSO y MFA, así que cada corrida (y cada instancia en paralelo) pide MFA de nuevo. Compartir sesión reduce logins, pero exige sacar el login a un módulo común.
 - El Programador de tareas de Windows solo sirve para lanzar. El usuario completa usuario, contraseña y MFA, así que las corridas de Pega y de asignar no son desatendidas.
 - `mails-sin-responder` es el candidato a correr sin intervención: su README pide Outlook de escritorio abierto y no menciona login SSO. Falta confirmarlo en la VDI.
