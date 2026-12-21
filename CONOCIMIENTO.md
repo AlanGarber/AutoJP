@@ -178,7 +178,7 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 ### Confirmaciones (2026-12-21)
 - Return of funds sigue sin reasignarse a persona (fase 1).
 - Statement Credit y Return of funds con PAYPAL en Overview van directo a FX13, sin cambio de case type ni FXACH.
-- Las notas de monto y de cliente especial se dejan primero, y el caso queda en la basket. Si el caso se mueve a FX13, se mueve después de las notas.
+- Las notas de monto y de cliente especial dejan el caso en la basket.
 - Los nombres de la lista de SharePoint se comparan con la primera fila de Parties por contiene. Pendiente: confirmar la tabla de SharePoint y la fila de Parties con codegen.
 - El informe final sale solo por terminal, con JPV y acción realizada.
 
