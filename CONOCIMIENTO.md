@@ -175,6 +175,13 @@ Recorre la basket FX12 (al abrirla solo muestra FX12) y limpia cada caso según 
 - Mini informe al final: solo en la terminal, con JPV y acción realizada.
 - La lista de SharePoint es una página `.aspx`. La URL y el acceso van en `config_local.py`, no en el repo. Pendiente: URL y cómo leer la lista.
 
+### Confirmaciones (2026-12-21)
+- Return of funds sigue sin reasignarse a persona (fase 1).
+- Statement Credit y Return of funds con PAYPAL en Overview van directo a FX13, sin cambio de case type ni FXACH.
+- Las notas de monto y de cliente especial se dejan primero, y el caso queda en la basket. Si el caso se mueve a FX13, se mueve después de las notas.
+- Los nombres de la lista de SharePoint se comparan con la primera fila de Parties por contiene. Pendiente: confirmar la tabla de SharePoint y la fila de Parties con codegen.
+- El informe final sale solo por terminal, con JPV y acción realizada.
+
 ### Valores confirmados (2026-12-09)
 - Basket FX12 (`View Queue for`): `WDPCTSTWRKFX12`.
 - Work queue FXACH: `WDPCTSXWRKFXACH`.
