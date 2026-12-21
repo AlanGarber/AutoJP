@@ -44,7 +44,7 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 
 1. Copiá `config_local.example.py` como `config_local.py`, en esta misma carpeta.
 2. Completá `APP_URL` con la URL real de Pega.
-3. Completá `XLSX_RUTAS` con la ruta de cada XLSX en la carpeta de red (`"anterior"` y `"nuevo"`). Así no hace falta copiar los archivos a esta carpeta.
+3. Completá `XLSX_RUTAS` con la ruta de cada XLSX en la carpeta de red (`"nuevo"`). Así no hace falta copiar los archivos a esta carpeta.
 
 `config_local.py` está en `.gitignore`, así que no se sube.
 

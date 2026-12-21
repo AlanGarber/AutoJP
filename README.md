@@ -43,7 +43,7 @@ Antes de empezar, activá las extensiones en el Explorador: **Vista > Mostrar > 
 4. Abrí `config_local.py` con el Bloc de notas y reemplazá solo el texto entre comillas de la URL:
 
    ```python
-   APP_URL = "https://URL-REAL-DE-LA-APP"
+   APP_URL = "URL DE PRPC"
    ```
 
    Dejá las comillas. Pegá la URL real entre ellas.
@@ -69,16 +69,15 @@ Este archivo no tiene plantilla: lo creás vos.
 Copiá, pegá y renombrá igual que en el paso a), pero dentro de la carpeta `reasignar-casos-pega-lob`. Después, abrilo con el Bloc de notas y completá:
 
 ```python
-APP_URL = "https://URL-REAL-DE-PEGA"
+APP_URL = "URL DE PRPC"
 XLSX_RUTAS = {
-    "anterior": r"\\SERVIDOR\CARPETA\archivo_anterior.xlsx",
-    "nuevo": r"\\SERVIDOR\CARPETA\archivo_nuevo.xlsx",
+    "nuevo": r"\\SERVIDOR\CARPETA\FX1213 Output.xlsx",
 }
-XLSX_RUTA = r"\\SERVIDOR\CARPETA\archivo_anterior.xlsx"
+XLSX_RUTA = r"\\SERVIDOR\CARPETA\FX1213 Output.xlsx"
 ```
 
-- `APP_URL`: la URL real de Pega, entre comillas.
-- `XLSX_RUTAS`: reemplazá la ruta de cada formato. Cada ruta va así: `r"ruta"`. Dejá la `r`, las comillas, la coma y las llaves.
+- `APP_URL`: la URL real de PRPC, entre comillas.
+- `XLSX_RUTAS`: reemplazá la ruta del archivo. Va así: `r"ruta"`. Dejá la `r`, las comillas, la coma y las llaves.
 - `XLSX_RUTA`: se usa solo si corrés `fx1213` sin argumento. Si no la usás, dejala como está.
 
 Para copiar la ruta de un archivo de red: mantené Mayús y hacé clic derecho sobre el archivo > **Copiar como ruta**. Te da la ruta entre comillas dobles. Quitá esas dos comillas, dejá las tuyas y pegá la ruta adentro de `r"..."`.
@@ -88,11 +87,11 @@ Para copiar la ruta de un archivo de red: mantené Mayús y hacé clic derecho s
 Copiá, pegá y renombrá igual que en el paso a), pero dentro de la carpeta `limpieza-fx12`. Después, abrilo con el Bloc de notas y completá:
 
 ```python
-APP_URL = "https://URL-REAL-DE-PEGA"
-RUTA_EXCEL_REASIGNACION = r"C:\ruta\completa\al\archivo.xlsx"
+APP_URL = "URL DE PRPC"
+RUTA_EXCEL_REASIGNACION = r"\\SERVIDOR\CARPETA DE RETAIL\Archivo prior.xlsx"
 ```
 
-- `APP_URL`: la URL real de Pega, entre comillas.
+- `APP_URL`: la URL real de PRPC, entre comillas.
 - `RUTA_EXCEL_REASIGNACION`: la ruta del Excel de reasignación, con el mismo formato `r"ruta"` y el mismo método de **Copiar como ruta**.
 
 Esta automatización usa el `listado_nombres.txt` del paso b), así que no necesita más archivos.
@@ -113,34 +112,22 @@ Cada job tiene su sección abajo, con sus comandos.
 ## asignar: asignar casos (`asignar-casos-empleados`)
 
 ```
-python autojp.py asignar Distribution.xlsx                  # corrida del mediodía (por defecto)
-python autojp.py asignar Distribution.xlsx --corrida tarde  # corrida de las 18 hs
-python autojp.py asignar Distribution.xlsx --instancias 4   # 4 ventanas en paralelo (por defecto 10)
-python autojp.py asignar Distribution.xlsx --instancias 1   # una sola ventana, para probar
+python autojp.py asignar Distribution.xlsx                       # corrida del mediodía (por defecto)
+python autojp.py asignar Distribution.xlsx --corrida tarde       # corrida de las 18 hs
+python autojp.py asignar "Distribution Failed.xlsx"              # archivo de failed (Sub LOB 12 y 13)
+python autojp.py asignar "Distribution of cases (Today).xlsx"   # archivo del día, con las reglas por equipo
 ```
 
 ## fx1213: reasignar casos por LOB (`reasignar-casos-pega-lob`)
 
 ```
-python autojp.py fx1213 anterior                  # reasigna con el XLSX del formato anterior
 python autojp.py fx1213 nuevo                     # reasigna con el XLSX del formato nuevo
-python autojp.py fx1213 ruta.xlsx --formato nuevo # reasigna con un archivo cualquiera
-python autojp.py fx1213 nuevo --instancias 3      # 3 ventanas en paralelo (por defecto 10)
-python autojp.py fx1213 --buscar JPV-XXXX         # solo busca el JPV en la basket, no reasigna
 ```
 
 ## limpiezaEOD: limpieza de la basket FX12 (`limpieza-fx12`)
 
 ```
-python autojp.py limpiezaEOD --limite 1  # procesa un caso por fase, para probar
 python autojp.py limpiezaEOD             # procesa toda la basket
-```
-
-## outlook: reporte de mails sin responder (`mails-sin-responder`)
-
-```
-python autojp.py outlook                    # reporte de hoy
-python autojp.py outlook -Fecha 2026-11-12  # reporte de un día anterior
 ```
 
 ## Agregar una automatización nueva
