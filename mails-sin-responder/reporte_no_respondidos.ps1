@@ -543,9 +543,16 @@ function New-ResumenHtml($stats) {
 }
 
 
+function Get-PersonaClave($asignado) {
+    # Agrupa "Nombre (cola FX12)" bajo "Nombre" para el filtro por persona.
+    return ([string]$asignado) -replace '\s*\(cola [^)]*\)$', ''
+}
+
+
 function New-DetalleHtml($rows, $stats) {
     $casillas = @($stats | ForEach-Object { [string]$_.Casilla })
     $carpetas = @($rows | ForEach-Object { [string]$_.Carpeta } | Sort-Object -Unique)
+    $personas = @($rows | ForEach-Object { Get-PersonaClave $_.Asignado } | Sort-Object -Unique)
 
     $botonesCampo = '<button data-campo-btn="todos" class="activo">Todos</button>' +
         '<button data-campo-btn="para">Para nosotros</button>' +
@@ -562,6 +569,12 @@ function New-DetalleHtml($rows, $stats) {
         $botonesCarpeta += "<button data-carpeta-btn=`"$i`">$(HtmlText $carpetas[$i])</button>"
     }
 
+    $botonesPersona = '<button data-persona-btn="todas" class="activo">Todas</button>'
+    for ($i = 0; $i -lt $personas.Count; $i++) {
+        $etiqueta = if ($personas[$i]) { $personas[$i] } else { 'Sin dato' }
+        $botonesPersona += "<button data-persona-btn=`"$i`">$(HtmlText $etiqueta)</button>"
+    }
+
     $botonesHoras = '<button data-horas-btn="todas" class="activo">Todas</button>' +
         '<button data-horas-btn="baja" class="btn-baja">Menos de 1 h</button>' +
         '<button data-horas-btn="media" class="btn-media">1 a 4 h</button>' +
@@ -571,13 +584,18 @@ function New-DetalleHtml($rows, $stats) {
         '<div class="grupo"><span class="etiqueta">Campo</span>' + $botonesCampo + '</div>' +
         '<div class="grupo"><span class="etiqueta">Casilla</span>' + $botonesCasilla + '</div>' +
         '<div class="grupo"><span class="etiqueta">Carpeta</span>' + $botonesCarpeta + '</div>' +
+        '<div class="grupo"><span class="etiqueta">Asignado</span>' + $botonesPersona + '</div>' +
         '<div class="grupo"><span class="etiqueta">Horas sin respuesta</span>' + $botonesHoras + '</div>' +
+        '<div class="grupo"><span class="etiqueta">Para el asignado</span>' +
+        '<button id="copiar-txt">Copiar TXT de los visibles</button>' +
+        '<span id="copiar-estado" class="contador"></span></div>' +
         '</div>'
 
     $filas = New-Object System.Text.StringBuilder
     foreach ($r in $rows) {
         $idx = [array]::IndexOf($casillas, [string]$r.Casilla)
         $idxCarpeta = [array]::IndexOf($carpetas, [string]$r.Carpeta)
+        $idxPersona = [array]::IndexOf($personas, (Get-PersonaClave $r.Asignado))
         $campo = Get-CampoClave $r.EnCampo
         $horasClave = (Get-ClaseHoras $r.HorasSinRespuesta) -replace '^horas-', ''
         $celdas = @(
@@ -593,20 +611,21 @@ function New-DetalleHtml($rows, $stats) {
             "<td class=`"num-col`">$(HtmlText $r.MailsSinResponder)</td>"
         )
         [void]$filas.Append(
-            "<tr data-campo=`"$campo`" data-casilla=`"$idx`" data-carpeta=`"$idxCarpeta`" data-horas=`"$horasClave`">" + ($celdas -join '') + "</tr>")
+            "<tr data-campo=`"$campo`" data-casilla=`"$idx`" data-carpeta=`"$idxCarpeta`" data-persona=`"$idxPersona`" data-horas=`"$horasClave`">" + ($celdas -join '') + "</tr>")
     }
 
     $thead = '<tr><th>Casilla</th><th>Recibido</th><th>De</th><th>Email</th><th>Asunto</th><th>Asignado</th><th>Carpeta</th><th>En campo</th><th>Horas sin respuesta</th><th>Mails del hilo</th></tr>'
 
     $jsFiltros = @'
 <script>
-  var estado = { campo: 'todos', casilla: 'todas', carpeta: 'todas', horas: 'todas' };
+  var estado = { campo: 'todos', casilla: 'todas', carpeta: 'todas', persona: 'todas', horas: 'todas' };
   function aplicarFiltros() {
     var visibles = 0;
     document.querySelectorAll('#detalle tbody tr').forEach(function (tr) {
       var ok = (estado.campo === 'todos' || tr.dataset.campo === estado.campo) &&
                (estado.casilla === 'todas' || tr.dataset.casilla === estado.casilla) &&
                (estado.carpeta === 'todas' || tr.dataset.carpeta === estado.carpeta) &&
+               (estado.persona === 'todas' || tr.dataset.persona === estado.persona) &&
                (estado.horas === 'todas' || tr.dataset.horas === estado.horas);
       tr.style.display = ok ? '' : 'none';
       if (ok) {
@@ -623,6 +642,9 @@ function New-DetalleHtml($rows, $stats) {
     document.querySelectorAll('[data-carpeta-btn]').forEach(function (b) {
       b.classList.toggle('activo', b.dataset.carpetaBtn === estado.carpeta);
     });
+    document.querySelectorAll('[data-persona-btn]').forEach(function (b) {
+      b.classList.toggle('activo', b.dataset.personaBtn === estado.persona);
+    });
     document.querySelectorAll('[data-horas-btn]').forEach(function (b) {
       b.classList.toggle('activo', b.dataset.horasBtn === estado.horas);
     });
@@ -637,8 +659,62 @@ function New-DetalleHtml($rows, $stats) {
   document.querySelectorAll('[data-carpeta-btn]').forEach(function (b) {
     b.addEventListener('click', function () { estado.carpeta = b.dataset.carpetaBtn; aplicarFiltros(); });
   });
+  document.querySelectorAll('[data-persona-btn]').forEach(function (b) {
+    b.addEventListener('click', function () { estado.persona = b.dataset.personaBtn; aplicarFiltros(); });
+  });
   document.querySelectorAll('[data-horas-btn]').forEach(function (b) {
     b.addEventListener('click', function () { estado.horas = b.dataset.horasBtn; aplicarFiltros(); });
+  });
+
+  function filasVisibles() {
+    return Array.prototype.filter.call(document.querySelectorAll('#detalle tbody tr'), function (tr) {
+      return tr.style.display !== 'none';
+    });
+  }
+  function textoParaAsignado(filas) {
+    var activo = document.querySelector('[data-persona-btn].activo');
+    var titulo = (estado.persona === 'todas' || !activo) ? 'Todos los asignados' : activo.textContent;
+    var lineas = [
+      'Mails sin responder - ' + titulo,
+      'Generado: ' + new Date().toLocaleString('es-AR'),
+      'Mails: ' + filas.length,
+      ''
+    ];
+    filas.forEach(function (tr, i) {
+      var c = tr.cells;
+      lineas.push((i + 1) + '. ' + c[4].textContent.trim());
+      lineas.push('   Recibido: ' + c[1].textContent.trim() + ' | De: ' + c[2].textContent.trim() + ' | Email: ' + c[3].textContent.trim());
+      lineas.push('   Casilla: ' + c[0].textContent.trim() + ' | Carpeta: ' + c[6].textContent.trim() + ' | Horas sin respuesta: ' + c[8].textContent.trim());
+      lineas.push('   Asignado: ' + c[5].textContent.trim());
+      lineas.push('');
+    });
+    return lineas.join('\n');
+  }
+  function copiarTexto(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(texto);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = texto;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) { resolve(); } else { reject(new Error('copy')); }
+    });
+  }
+  document.getElementById('copiar-txt').addEventListener('click', function () {
+    var filas = filasVisibles();
+    var estadoEl = document.getElementById('copiar-estado');
+    if (filas.length === 0) { estadoEl.textContent = 'No hay mails visibles para copiar.'; return; }
+    copiarTexto(textoParaAsignado(filas)).then(function () {
+      estadoEl.textContent = 'Copiado: ' + filas.length + (filas.length === 1 ? ' mail' : ' mails') + '.';
+    }, function () {
+      estadoEl.textContent = 'No pude copiar. Probá de nuevo.';
+    });
   });
   aplicarFiltros();
 </script>
