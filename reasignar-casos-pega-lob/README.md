@@ -63,7 +63,7 @@ Codegen graba lo que tipeás en el login. No dejes contraseñas en el archivo an
 - `DRY_RUN`: `True` simula. `False` reasigna de verdad.
 - Prueba sin reasignar: `python ui_automation.py --buscar JPV-XXXX` hace login, abre la basket, busca el JPV en todas las páginas e informa la página. No hace clic en el caso ni reasigna nada.
 - `ZOOM_BASKET`: zoom de la basket (0.5 = 50%). El script lo aplica solo, para ver más filas. `None` para no aplicar.
-- `INSTANCIAS`: cantidad de ventanas de Edge en paralelo (por defecto `2`). Cada una procesa un tramo contiguo del XLSX y tiene su propio login. Cambiarlo a mano con `--instancias N`. Con `AUTO_ABRIR_BASKET = False` se usa 1.
+- `INSTANCIAS`: cantidad de ventanas de Edge en paralelo (por defecto `10`). Cada una procesa un tramo contiguo del XLSX y tiene su propio login. Cambiarlo a mano con `--instancias N`. Con `AUTO_ABRIR_BASKET = False` se usa 1.
 - `ESPERA_ENTRE_INSTANCIAS_MS`: pausa entre el arranque de una ventana y la siguiente (por defecto 15 s), para que los logins SSO no se pisen.
 - `LOGIN_TIMEOUT_MS`: tiempo que cada ventana espera para que completes usuario, contraseña y MFA.
 - `BROWSER_CHANNEL`: `"msedge"`, `"chrome"` o `None`.

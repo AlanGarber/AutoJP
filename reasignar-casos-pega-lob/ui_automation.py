@@ -163,7 +163,7 @@ ANTERIOR_PAGINA_SELECTORES = (  # botón "página anterior", para volver a la p�
 STEP_PAUSE_MS = 500            # pausa breve entre pasos
 PAUSE_BETWEEN_ROWS_MS = 1500   # pausa entre una fila y la siguiente
 SALIDA_CSV = "resultados.csv"
-INSTANCIAS = 2                       # ventanas de Edge en paralelo (se puede cambiar con --instancias N)
+INSTANCIAS = 10                      # ventanas de Edge en paralelo (se puede cambiar con --instancias N)
 ESPERA_ENTRE_INSTANCIAS_MS = 15000   # pausa entre el arranque de cada ventana (evita que dos logins SSO se pisen)
 LOGIN_TIMEOUT_MS = 300000            # tiempo para completar usuario, contraseña y MFA en una instancia hija
 
