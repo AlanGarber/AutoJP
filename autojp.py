@@ -5,8 +5,8 @@ Runner unificado de AutoJP. Lanza cada automatización desde la carpeta raíz.
 Uso:
     python autojp.py list
     python autojp.py asignar Distribution.xlsx --corrida tarde
-    python autojp.py reasignar nuevo --instancias 3
-    python autojp.py limpieza --limite 1
+    python autojp.py fx1213 nuevo --instancias 3
+    python autojp.py limpiezaEOD --limite 1
     python autojp.py outlook -Fecha 2026-12-20
 
 Todo lo que va después del nombre del job se pasa tal cual al script. Cada script corre con su
@@ -30,13 +30,13 @@ JOBS = {
         "motor": "python",
         "descripcion": "Asigna casos en Pega desde un XLSX (corridas mediodía y tarde).",
     },
-    "reasignar": {
+    "fx1213": {
         "carpeta": "reasignar-casos-pega-lob",
         "archivo": "ui_automation.py",
         "motor": "python",
         "descripcion": "Reasigna casos de Pega a la basket de cada LOB, desde un XLSX.",
     },
-    "limpieza": {
+    "limpiezaEOD": {
         "carpeta": "limpieza-fx12",
         "archivo": "ui_automation.py",
         "motor": "python",
@@ -54,7 +54,7 @@ JOBS = {
 def listar() -> None:
     print("Automatizaciones disponibles:")
     for nombre, job in JOBS.items():
-        print(f"  {nombre:<10} {job['descripcion']}")
+        print(f"  {nombre:<13} {job['descripcion']}")
 
 
 def comando_de(job: dict) -> list:

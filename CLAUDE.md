@@ -6,9 +6,10 @@ Antes de tocar cualquier automatización, leer `CONOCIMIENTO.md`: contiene las d
 
 ## Estructura
 
-- `README.md` (raíz): índice de automatizaciones. Hay que sumar cada nueva a su tabla.
+- `README.md` (raíz): índice de automatizaciones y cómo se ejecuta cada una (comandos del runner `autojp.py`, pasos, salidas). Hay que sumar cada nueva a su tabla y documentar ahí su ejecución.
+- `autojp.py` (raíz): runner que lanza cada automatización desde su carpeta. Los jobs están en el diccionario `JOBS`.
 - `<nombre-en-minusculas-con-guiones>/`: una carpeta por automatización, con:
-  - `README.md`: instalación, configuración, archivo de entrada y ejecución, en pasos simples.
+  - `README.md`: instalación, configuración y archivo de entrada, en pasos simples. La ejecución no va acá: va en el README raíz.
   - `ui_automation.py` (u otro script): un solo archivo, con una sección `CONFIGURACIÓN` arriba de todo.
   - `config_local.example.py`: plantilla para la URL real (la copia local `config_local.py` no se sube).
 
@@ -41,9 +42,10 @@ Antes de tocar cualquier automatización, leer `CONOCIMIENTO.md`: contiene las d
 
 1. Crear la carpeta con nombre descriptivo en minúsculas y guiones.
 2. Escribir el script con la sección `CONFIGURACIÓN` arriba, y los selectores como placeholders.
-3. Escribir su `README.md` siguiendo el formato de `asignar-casos-empleados/README.md`.
+3. Escribir su `README.md` (instalación, configuración y formato de entrada) siguiendo el formato de `asignar-casos-empleados/README.md`, sin la ejecución.
 4. Documentar en el README el formato del XLSX con una tabla, sin subir archivos con datos.
-5. Sumarla a la tabla del `README.md` raíz.
+5. Sumarla a la tabla del `README.md` raíz y documentar sus comandos, pasos y salidas ahí.
+6. Registrarla como job en `JOBS` de `autojp.py`.
 
 ## Cómo pedir cosas al usuario
 

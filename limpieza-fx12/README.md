@@ -4,6 +4,8 @@ Recorre la basket **FX12** de Pega, caso a caso, y aplica las reglas de limpieza
 
 Hoy hay una regla. Se van a sumar más.
 
+Cómo se ejecuta: ver el [README raíz](../README.md).
+
 ## Fase 1: reasignar a personas
 
 Antes de la limpieza, para cada JPV de la basket FX12 (sin filtro):
@@ -54,36 +56,13 @@ Los valores de negocio ya están en la sección `CONFIGURACIÓN` de `ui_automati
 | `TEXTO_BUSCADO` | `PAYPAL` | Texto que se busca en Overview |
 | `CASE_TYPE_DESTINO_VALUE` | `JPM-Work-Shared-WDPC-Exp-BCNR` | Value de **Beneficiary Claims Non-Receipt** |
 | `WORK_QUEUE_DESTINO` | `WDPCTSXWRKFXACH` | Work queue **FXACH** |
+| `LOGIN_TIMEOUT_MS` | 5 minutos | Tiempo para completar usuario, contraseña y MFA |
 
 Los selectores marcados `PLACEHOLDER` en el script todavía no se confirmaron con codegen: `TAB_OVERVIEW` y `OVERVIEW_PANEL`. La grilla (`GRILLA_BASKET`, `#PEGA_GRID1`) y la forma del JPV (`PATRON_JPV`) salen del codegen.
-
-## 3. Ejecutar
-
-Probá primero con un solo caso:
-
-```bash
-cd limpieza-fx12
-python ui_automation.py --limite 1
-```
-
-Después, la basket completa:
-
-```bash
-python ui_automation.py
-```
-
-Al arrancar, el script hace los clicks de SSO. Completá usuario, contraseña y MFA en el navegador. Cuando aparezca Pega, el script abre la basket FX12 solo, sin pedir nada en la terminal. Tenés `LOGIN_TIMEOUT_MS` (5 minutos) para completar el login. Después de abrir la basket, la maximiza y la filtra por **Miscellaneous**. Cuando reasigna un caso PAYPAL a FXACH, imprime su JPV en la terminal.
-
-## Salida
-
-- `resultados.csv`: una fila por caso procesado, con `caso`, `JPV`, `estado` y `detalle`.
-  - `OK`: se cambió el case type y se reasignó a FXACH.
-  - `OMITIDA`: no tiene PAYPAL en Overview. No se tocó.
-  - `ERROR`: falló un paso. Se guarda `error_fila_N.png` con la captura de la ventana principal.
-- Si el script corta a mitad, `resultados.csv` queda con lo procesado hasta ese momento.
 
 ## Pendientes
 
 - Confirmar `TAB_OVERVIEW` y `OVERVIEW_PANEL` con codegen.
 - Confirmar en la VDI el flujo completo con un caso de prueba.
+- Confirmar si **Return of funds** también debe excluirse de la regla PAYPAL. Hoy el código lo excluye (supuesto, sin confirmar).
 - Sumar las próximas reglas.

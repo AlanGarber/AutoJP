@@ -8,7 +8,9 @@ Reasigna casos a empleados en Pega a partir de un archivo XLSX. Por cada fila:
 4. Elige el assignee (columna A) en el dropdown **operator**.
 5. Hace click en **Submit** y **Close**. No hace falta **Save**: al reasignar no hay cambios que guardar.
 
-Al inicio, el script hace los clicks de SSO (**Login with SSO** y **JPMorgan Chase (Default)**). Usuario, contraseña y MFA los completás vos. Solo se procesan las filas de los equipos permitidos (columna C); el resto de las columnas se ignoran. Todo está en un solo archivo: `ui_automation.py`.
+Solo se procesan las filas de los equipos permitidos (columna C); el resto de las columnas se ignoran. Todo está en un solo archivo: `ui_automation.py`.
+
+Cómo se ejecuta: ver el [README raíz](../README.md).
 
 ## 1. Instalación
 
@@ -75,11 +77,13 @@ Abrí `ui_automation.py` y completá la sección `CONFIGURACIÓN`:
 - `APP_URL`: la URL de la app. No la pongas en el script: usá `config_local.py` (ver abajo).
 - `AUTO_SSO_CLICKS`: `True` hace los clicks de SSO (**Login with SSO** y **JPMorgan Chase (Default)**). `False` si preferís hacerlos a mano.
 - `LOGIN_TIMEOUT_MS`: cuánto espera el script a que completes usuario, contraseña y MFA. Al terminar aparece la búsqueda y el script arranca solo.
-- `XLSX_SHEET`: `None` usa la primera hoja. Si el archivo tiene varias, poné el nombre, por ejemplo `"Hoja1"`.
+- `XLSX_SHEETS`: nombres de hoja aceptados, en orden de preferencia. Por defecto `("Cases Distribution", "Distribution")`.
 - `XLSX_HAS_HEADER`: `True` si la primera fila es de encabezado (se saltea).
 - `COL_ASSIGNEE`, `COL_JPV`, `COL_TEAM` y `COL_CASE_TYPE`: letras de las columnas. Por defecto `A`, `B`, `C` y `D`.
 - `CASE_TYPE_TRIGGER` y `NEW_CASE_TYPE`: si el tipo de caso es `CASE_TYPE_TRIGGER` (por defecto `"Miscellaneous"`), antes de reasignar se cambia a `NEW_CASE_TYPE`. `NEW_CASE_TYPE` es el **value** de la opción en el dropdown, no el texto visible.
-- `TEAMS_ALLOWED`: conjunto de equipos que se procesan. Por defecto `{"AUTOCV", "FX ChaseTr", "iFX"}`. Las filas de otros equipos quedan como `OMITIDA`. La comparación distingue mayúsculas y minúsculas.
+- `TEAMS_ALLOWED`: conjunto de equipos que se procesan. La comparación distingue mayúsculas y minúsculas.
+- `INSTANCIAS`: ventanas de Edge en paralelo. Por defecto `10`. Se puede cambiar por línea de comandos (ver el README raíz).
+- `ESPERA_ENTRE_INSTANCIAS_MS`: pausa entre el arranque de una ventana y la siguiente (por defecto 15 s), para que los logins SSO no se pisen.
 - `NAME_ALIASES`: nombres del XLSX que no coinciden con el dropdown, como `{"Nombre en XLSX": "Nombre en la app"}`.
 - `BROWSER_CHANNEL`: `"chrome"` o `"msedge"` usa el navegador que ya tenés instalado. `None` usa el Chromium de Playwright.
 
@@ -93,9 +97,8 @@ Abrí `ui_automation.py` y completá la sección `CONFIGURACIÓN`:
 **Checklist antes de la primera corrida:**
 1. Todos los selectores tienen valores reales, no los de ejemplo.
 2. `SEARCH_WITH_ENTER` coincide con cómo se confirma la búsqueda en la app.
-3. El nombre de la columna A coincide exactamente con el texto de la opción en el dropdown **operator**.
+3. El nombre de la columna A coincide exactamente con el texto de la opción en el dropdown **operator**, o está en `NAME_ALIASES`.
 4. `BROWSER_CHANNEL` está como querés.
-5. `HEADLESS = False` mientras pruebas, para ver qué hace el script.
 
 ## 4. Preparar el XLSX
 
@@ -108,37 +111,15 @@ La columna A es el assignee, la columna B es el JPV, la columna C es el equipo y
 
 Armá tu XLSX con esa estructura. Los archivos `.xlsx` no se suben al repo. Las filas sin assignee o sin JPV se omiten y el script lo avisa en la terminal.
 
-## 5. Ejecutar
+**Nombre del archivo y hoja.** El script decide cómo leer el archivo según su nombre:
 
-Entrá a esta carpeta y corré el script desde ahí:
-
-```bash
-cd asignar-casos-empleados
-```
-
-Probá primero con un XLSX de prueba de una sola fila, con un caso que puedas revertir. Después:
-
-```bash
-python ui_automation.py datos.xlsx
-```
-
-1. Se abre el navegador en la app y el script hace los clicks de SSO.
-2. Completá usuario, contraseña y MFA en el navegador.
-3. Volvé a la terminal y presioná Enter.
-4. El script procesa cada fila.
-
-Al terminar:
-
-- `resultados.csv`: el estado de cada fila: `OK`, `ERROR`, `OMITIDA` (equipo fuera de `TEAMS_ALLOWED`) o `NO PROCESADA` (la corrida se detuvo antes).
-- `error_fila_N.png`: captura de la pantalla donde falló la fila N del XLSX.
-
-`OK` indica que los pasos corrieron sin error. Confirmá en la app que la reasignación quedó guardada.
+- La hoja tiene que llamarse `Cases Distribution` o `Distribution`. Si no está ninguna, el script se detiene antes de abrir el navegador.
+- Si el nombre contiene `failed` (sin distinguir mayúsculas), se lee como archivo de failed: columna A = investigator, columna B = JPV, columna E = Sub LOB (`12` o `13`). Usa la hoja `Distribution`. No cuenta ni el equipo ni el tipo de caso.
+- Si el nombre es exactamente `Distribution.xlsx`, se asignan todos los tipos de caso (OFAC, Miscellaneous y combinaciones). Con cualquier otro nombre, aplican las restricciones por equipo para `Miscellaneous` y `OFAC`. Renombrar el archivo cambia el comportamiento.
 
 ## Notas
 
+- `listado_nombres.txt` es obligatorio en cualquier corrida: va al lado de `ui_automation.py`, un nombre por línea, en la ortografía de la app. No se sube al repo (está en `.gitignore`). Si falta, el script se detiene. `limpieza-fx12` usa el mismo archivo.
 - Los selectores que vienen en el script son placeholders. Hay que reemplazarlos antes de usarlo.
 - Si un assignee de la columna A no existe en el dropdown **operator**, esa fila queda en `ERROR` y el script sigue con la siguiente.
-- Si una fila falla, el script guarda una captura, recarga la página y vuelve a la search bar. Si la recuperación funciona, sigue con la siguiente fila.
-- Si no logra volver a la search bar, se detiene y marca las filas restantes como `NO PROCESADA` en `resultados.csv`. Revisá la pantalla antes de volver a correrlo.
-- El mensaje de error dice en qué paso falló, por ejemplo `paso 'Actions'`.
 - El archivo de entrada tiene que ser `.xlsx`. Otros formatos (CSV, XLS) no se aceptan.
