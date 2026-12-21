@@ -256,8 +256,14 @@ Al revisar un caso concreto se vio que casi todas las respuestas del equipo lleg
 - **2026-11-19, asignar-casos-empleados:** los tipos `Miscellaneous` y `OFAC` solo se reasignan si el equipo es AUTOCV. Para otros equipos, la fila se omite sin tocar el caso. Pedido de Alan.
 - **Outlook:** `mails-sin-responder` se creó y se revisó su código. Quedó como solo lectura.
 - **Instrucciones para el equipo:** se quitó la opción de ZIP. Se usa solo `git clone`.
+- **2026-12-21, todas las automatizaciones:** decisión de usar un solo runner en Python que lance cada automatización desde un punto de entrada. Objetivo: bajar la cantidad de corridas. Todavía no hay código; el diseño va antes de tocar los scripts.
 
 ## 9. Pendientes abiertos
+
+### Runner único (2026-12-21)
+- Decidir si el runner comparte la sesión del navegador entre automatizaciones. Hoy cada script hace su propio login SSO y MFA, así que cada corrida (y cada instancia en paralelo) pide MFA de nuevo. Compartir sesión reduce logins, pero exige sacar el login a un módulo común.
+- El Programador de tareas de Windows solo sirve para lanzar. El usuario completa usuario, contraseña y MFA, así que las corridas de Pega y de asignar no son desatendidas.
+- `mails-sin-responder` es el candidato a correr sin intervención: su README pide Outlook de escritorio abierto y no menciona login SSO. Falta confirmarlo en la VDI.
 
 ### asignar-casos-empleados
 - Problema con el botón **Actions** en el segundo caso: su estructura no coincide con el selector. Quedó pendiente de revisar el HTML o el codegen de ese botón.
