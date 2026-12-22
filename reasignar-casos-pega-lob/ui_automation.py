@@ -3,15 +3,15 @@
 Reasigna casos de Pega a la work queue que corresponde a su LOB, a partir de un XLSX (una pasada por fila).
 
 Por cada fila:
-  1. Hace click en el JPV (columna C en el formato anterior, B en el nuevo) en la basket (popup). El caso se abre en la ventana principal.
+  1. Busca el JPV (columna C en el formato anterior, B en el nuevo) en la barra de búsqueda de la ventana principal, igual que la A.
   2. Pestaña Work: si el case owner no es FX1213, la fila se saltea sin tocar el caso.
   3. Actions > Reassign. Si Reassign no está en el menú, Actions > Perform research (con el nombre del empleado) > Reassign.
   4. Elige la work queue en el dropdown "Work Queue" según la columna A (y, en el formato anterior, el caso especial con B).
      Ver destino_para.
   5. Submit y Close. En DRY_RUN, en cambio, Close y Discard (no se guarda nada).
 
-Antes de la primera fila, vos hacés el login en la ventana principal, abrís la basket
-desde "View Queue for" (popup) y después volvés a la terminal y presionás Enter.
+Antes de la primera fila, vos hacés el login en la ventana principal y, cuando se vea la
+barra de búsqueda de Pega, volvés a la terminal y presionás Enter.
 
 Uso:
     python ui_automation.py anterior            (usa XLSX_RUTAS["anterior"] y el formato anterior)
@@ -19,7 +19,6 @@ Uso:
     python ui_automation.py ruta.xlsx --formato nuevo   (un archivo cualquiera, con el formato indicado)
     python ui_automation.py                     (usa XLSX_RUTA y FORMATO_DEFAULT)
     python ui_automation.py nuevo --instancias 3  (3 ventanas en paralelo, en vez de INSTANCIAS)
-    python ui_automation.py --buscar JPV-XXXX   (prueba: solo busca el JPV, no reasigna)
 
 Por defecto corre con DRY_RUN = False (reasigna de verdad). Genera resultados.csv y una captura (error_fila_N.png)
 por cada fila que falle.
@@ -105,6 +104,10 @@ JPV_LINK_NTH = 2               # índice del link del JPV en la basket, según c
 POST_OPEN_CASE_PAUSE_MS = 2000 # espera a que el caso cargue en la ventana principal
 
 # --- Caso (ventana principal, dentro de iframes PegaGadget*) ---
+SEARCH_INPUT = "role=textbox[name='Search']"   # barra de búsqueda del JPV (igual que la A)
+SEARCH_WITH_ENTER = True                       # True: Enter confirma la búsqueda
+SEARCH_BUTTON = "role=button[name='Search']"        # lupa (si SEARCH_WITH_ENTER es False)
+POST_SEARCH_PAUSE_MS = 1000                    # espera después de buscar, antes de tocar el caso
 OWNER_EXPECTED = "FX1213"                                       # el case owner tiene que ser exactamente este valor
 WORK_TAB = 'text="Work" >> visible=true'                          # pestaña Work del caso
 WORK_PANEL = "role=tabpanel[name='Work'] >> visible=true"         # contenido de Work: ahí figura el case owner
@@ -612,20 +615,25 @@ def desmarcar(page: Page, selector: str, paso: str) -> None:
     page.wait_for_timeout(STEP_PAUSE_MS)
 
 
-def reasignar_fila(main_page: Page, basket: Page, jpv: str, destino: str, dry_run: bool, nota: str):
+def buscar_jpv_en_barra(page: Page, jpv: str) -> None:
+    """Escribe el JPV en la barra de búsqueda y confirma (igual que la A)."""
+    search = page.locator(SEARCH_INPUT)
+    search.click()
+    search.fill(jpv)
+    escrito = search.input_value()
+    if escrito != jpv:
+        raise RuntimeError(f"la barra de búsqueda tiene '{escrito}' en vez de '{jpv}'")
+    if SEARCH_WITH_ENTER:
+        search.press("Enter")
+    else:
+        page.locator(SEARCH_BUTTON).click()
+    page.wait_for_timeout(POST_SEARCH_PAUSE_MS)
+
+
+def reasignar_fila(main_page: Page, jpv: str, destino: str, dry_run: bool, nota: str):
     """Procesa una fila. Devuelve (estado, detalle). Lanza SkipRow si la fila no corresponde."""
-    # 1. Abrir el caso desde la basket: se carga en la ventana principal
-    basket.bring_to_front()
-    link_jpv = buscar_jpv_en_basket(basket, jpv)
-    if link_jpv is None:
-        diagnosticar_basket(basket, jpv)
-        raise SkipRow(
-            "el JPV no aparece visible en la basket, en ninguna página de la grilla. "
-            "Diagnóstico en diagnostico_basket.txt"
-        )
-    link_jpv.click()
-    main_page.bring_to_front()
-    main_page.wait_for_timeout(POST_OPEN_CASE_PAUSE_MS)
+    # 1. Buscar el JPV en la barra de búsqueda de la ventana principal
+    buscar_jpv_en_barra(main_page, jpv)
 
     # 2. Case owner: debe ser FX1213
     # PROVISIONAL: busca el valor como palabra completa dentro del panel Work.
@@ -699,9 +707,9 @@ def imprimir(fila, lob, jpv, estado, detalle):
 
 
 def abrir_sesion(p, instancia_hija: bool = False):
-    """Abre el navegador, hace el login y deja lista la basket. Devuelve (browser, main_page, basket).
+    """Abre el navegador, hace el login y espera la barra de búsqueda de Pega. Devuelve (browser, main_page).
 
-    En una instancia hija no hay terminal para el Enter: espera a que aparezca el menú de Pega.
+    En una instancia hija no hay terminal para el Enter: espera a que aparezca la barra de búsqueda.
     """
     args = ["--start-maximized"] if MAXIMIZAR_VENTANA else []
     browser = p.chromium.launch(channel=BROWSER_CHANNEL, headless=HEADLESS, args=args)
@@ -712,36 +720,12 @@ def abrir_sesion(p, instancia_hija: bool = False):
     if AUTO_SSO_CLICKS:
         login_sso(main_page)
 
-    if AUTO_ABRIR_BASKET:
-        if instancia_hija:
-            log.info("Completá usuario, contraseña y MFA en la ventana de esta instancia. El script sigue solo cuando aparezca Pega.")
-            main_page.get_by_role("menuitem", name=re.compile(BASKET_MENU_ITEM_NAME)).wait_for(
-                state="visible", timeout=LOGIN_TIMEOUT_MS)
-        else:
-            input("Completá usuario, contraseña y MFA. Cuando se vea Pega, presioná Enter acá... ")
-        basket = abrir_basket(main_page)
+    if instancia_hija:
+        log.info("Completá usuario, contraseña y MFA en la ventana de esta instancia. El script sigue solo cuando aparezca Pega.")
+        main_page.locator(SEARCH_INPUT).wait_for(state="visible", timeout=LOGIN_TIMEOUT_MS)
     else:
-        input("Completá usuario, contraseña y MFA, abrí la basket desde 'View Queue for' (popup) y después presioná Enter acá... ")
-        basket = find_basket(context, main_page)
-        maximizar_ventana(basket)
-        aplicar_zoom_basket(basket)
-    return browser, main_page, basket
-
-
-def buscar_solo(jpv: str) -> None:
-    """Modo prueba: busca el JPV en toda la basket. No hace clic en el caso ni reasigna nada."""
-    with sync_playwright() as p:
-        browser, _main_page, basket = abrir_sesion(p)
-        try:
-            link = buscar_jpv_en_basket(basket, jpv)
-            if link is None:
-                diagnosticar_basket(basket, jpv)
-                print(f"NO ENCONTRADO: {jpv} no está en ninguna página de la basket. Diagnóstico en diagnostico_basket.txt")
-            else:
-                print(f"ENCONTRADO: {jpv} está en la página {pagina_del_ultimo_jpv}. No se hizo clic ni se reasignó nada.")
-        finally:
-            browser.close()
-
+        input("Completá usuario, contraseña y MFA. Cuando se vea la barra de búsqueda de Pega, presioná Enter acá... ")
+    return browser, main_page
 
 def resolver_xlsx(archivo, formato_pedido):
     """Devuelve (ruta, nombre_de_formato). Ruta None si no hay ninguna configurada."""
@@ -757,14 +741,9 @@ def resolver_xlsx(archivo, formato_pedido):
 def procesar_filas(rows: list, formato: dict, resultados: list, instancia_hija: bool = False) -> None:
     """Abre un navegador, hace el login y reasigna las filas. Agrega cada resultado a `resultados`."""
     with sync_playwright() as p:
-        browser, main_page, basket = abrir_sesion(p, instancia_hija)
+        browser, main_page = abrir_sesion(p, instancia_hija)
         try:
             for idx, (nro, lob, col_b, jpv, nota) in enumerate(rows):
-                if basket.is_closed():
-                    log.error("La basket se cerró. Se marcan las filas restantes como NO PROCESADA.")
-                    for nro_r, lob_r, col_b_r, jpv_r, _nota in rows[idx:]:
-                        resultados.append((nro_r, lob_r, jpv_r, "", "NO PROCESADA", "La basket se cerró"))
-                    break
 
                 destino = destino_para(lob, col_b, formato)
                 if not jpv:
@@ -778,7 +757,7 @@ def procesar_filas(rows: list, formato: dict, resultados: list, instancia_hija: 
                     continue
 
                 try:
-                    estado, detalle = reasignar_fila(main_page, basket, jpv, destino, DRY_RUN, nota)
+                    estado, detalle = reasignar_fila(main_page, jpv, destino, DRY_RUN, nota)
                 except SkipRow as e:
                     estado, detalle = "OMITIDA", str(e)
                 except Exception as e:
@@ -871,16 +850,11 @@ def main():
                         help="'anterior', 'nuevo' o la ruta de un .xlsx. Sin valor, usa XLSX_RUTA.")
     parser.add_argument("--formato", choices=list(FORMATOS),
                         help="formato del XLSX cuando se pasa una ruta (si no, FORMATO_DEFAULT)")
-    parser.add_argument("--buscar", metavar="JPV",
-                        help="prueba: solo busca el JPV en la basket, no reasigna nada")
     parser.add_argument("--instancias", type=int, default=INSTANCIAS,
                         help=f"ventanas de Edge en paralelo (por defecto {INSTANCIAS})")
     parser.add_argument("--parte", type=int, help="uso interno: número de la instancia hija")
     args = parser.parse_args()
 
-    if args.buscar:
-        buscar_solo(args.buscar)
-        return
     if args.instancias < 1:
         sys.exit("--instancias tiene que ser 1 o más")
 
@@ -913,11 +887,7 @@ def main():
             guardar_resultados(resultados, Path(f"resultados_parte{args.parte}.csv"))
         return
 
-    instancias = args.instancias
-    if instancias > 1 and not AUTO_ABRIR_BASKET:
-        log.warning("AUTO_ABRIR_BASKET es False: la basket se abre a mano, así que se corre con 1 instancia.")
-        instancias = 1
-    instancias = min(instancias, len(rows))
+    instancias = min(args.instancias, len(rows))
 
     if instancias == 1:
         resultados = []
